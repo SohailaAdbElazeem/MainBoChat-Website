@@ -11,7 +11,7 @@ interface MediaModalProps {
   onRemoveFile: (index: number) => void;
   caption: string;
   setCaption: (val: string) => void;
-  onSend: () => void;
+  onSend: (opts: { viewOnce: boolean }) => void; 
   isSending?: boolean;
 }
 
@@ -28,6 +28,7 @@ export default function MediaModal({
 }: MediaModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [viewOnce, setViewOnce] = useState(false); 
 
   // روابط المعاينة
   const previews = useMemo(
@@ -51,7 +52,10 @@ export default function MediaModal({
 
   // لما يتفتح المودال من جديد يرجع للأول
   useEffect(() => {
-    if (isOpen) setCurrentIndex(0);
+    if (isOpen) {
+      setCurrentIndex(0);
+      setViewOnce(false); 
+    }
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -71,7 +75,6 @@ export default function MediaModal({
     const selected = e.target.files ? Array.from(e.target.files) : [];
     if (selected.length > 0) {
       onAddFiles(selected);
-      // نروح لأول ملف جديد اتضاف
       setCurrentIndex(files.length);
     }
     e.target.value = "";
@@ -139,7 +142,7 @@ export default function MediaModal({
                 color: "#000",
               }}
             >
-              إرسال صورة
+              {viewOnce ? "إرسال لمرة واحدة" : "إرسال صورة"} 
             </span>
           </div>
 
@@ -251,22 +254,36 @@ export default function MediaModal({
                     />
                   </button>
 
-                  <div
-                    className="pointer-events-auto flex items-center justify-center shadow-md"
+                  {/* ✅ 4: زرار عرض مرة واحدة (toggle) */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setViewOnce((v) => !v);
+                    }}
+                    title="عرض لمرة واحدة"
+                    aria-pressed={viewOnce}
+                    className="pointer-events-auto flex items-center justify-center shadow-md transition-all hover:scale-105 active:scale-95"
                     style={{
                       width: 60,
                       height: 61,
-                      background: "#F3F5FF80",
-                      border: "2px solid #F3F5FF40",
+                      background: viewOnce ? "#D72229" : "#F3F5FF80",
+                      border: viewOnce
+                        ? "2px solid #D72229"
+                        : "2px solid #F3F5FF40",
                       borderRadius: "50%",
                     }}
                   >
                     <img
                       src="/imgs/onlyOne.svg"
                       alt="onlyOne"
-                      style={{ width: 20, height: 20 }}
+                      style={{
+                        width: 20,
+                        height: 20,
+                        filter: viewOnce ? "brightness(0) invert(1)" : "none",
+                      }}
                     />
-                  </div>
+                  </button>
                 </div>
               </div>
 
@@ -317,7 +334,7 @@ export default function MediaModal({
           >
             <button
               type="button"
-              onClick={onSend}
+              onClick={() => onSend({ viewOnce })} 
               disabled={total === 0 || isSending}
               className="flex items-center justify-center shrink-0 transition-all hover:scale-105 active:scale-95 disabled:opacity-50"
               style={{

@@ -2,8 +2,7 @@
 // src/app/chats/_components/utils/normalizeChats.ts
 import { ChatItem, Message } from '../types';
 
-// السيرفر ممكن يرجّع lastMessage كـ string أو array (["hello"]) أو object
-function extractLastText(lm: any): string {
+ function extractLastText(lm: any): string {
   if (lm == null) return '';
   if (Array.isArray(lm)) return extractLastText(lm.find((x) => x != null));
   if (typeof lm === 'string') return lm;
@@ -31,8 +30,7 @@ export function normalizeChats(rawChats: any[], myId: string): ChatItem[] {
     const lm = Array.isArray(chat.lastMessage) ? chat.lastMessage[0] : chat.lastMessage;
     const lastMsgText = extractLastText(chat.lastMessage);
 
-    // deliveryStatus != null => آخر رسالة أنا اللي بعتها
-    const sentByMe = !isGroup && !!chat.deliveryStatus;
+     const sentByMe = !isGroup && !!chat.deliveryStatus;
     const seenBy = sentByMe
       ? chat.deliveryStatus === 'seen'
       : chat.seen ?? lm?.seen ?? false;
