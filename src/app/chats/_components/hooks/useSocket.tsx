@@ -12,23 +12,7 @@ request: <T = any>(event: string, payload?: any, extra?: Record<string, any>, ti
 
 const Ctx = createContext<SocketCtx | null>(null);
 
-// export function SocketProvider({
-//   userId,
-//   children,
-// }: {
-//   userId: string | null | undefined;
-//   children: React.ReactNode;
-// }) {
-//   const [connected, setConnected] = useState(false);
-
-//   useEffect(() => {
-//     if (!userId) return;
-//     wsService.connect(userId);
-//     const off = wsService.onStatus(setConnected);
-//     return () => {
-//       off();
-//     };
-//   }, [userId]);
+ 
 import { useAuth } from "@/hooks/useAuth";    
 
 export function SocketProvider({
@@ -73,7 +57,6 @@ export function useSocket() {
   return c;
 }
 
-/** اشتراك في حدث بث من السيرفر (data فقط) */
 export function useSocketEvent(event: string, handler: (data: any, msg: any) => void) {
   useEffect(() => wsService.on(event, handler), [event, handler]);
 }

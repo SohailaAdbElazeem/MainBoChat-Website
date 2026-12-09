@@ -4,8 +4,7 @@ import { Play, Pause } from "lucide-react";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "https://bo-chat.space";
 
-// بيحوّل أي شكل للـ media (Blob / string / object) للينك صالح للتشغيل
-function useAudioSrc(media: any) {
+ function useAudioSrc(media: any) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     if (!media) return setSrc(null);

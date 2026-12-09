@@ -1,5 +1,3 @@
- 
-
 // src/app/chats/_components/BlockConfirmModal.tsx
 
 "use client";

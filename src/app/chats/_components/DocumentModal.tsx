@@ -96,8 +96,7 @@ export default function DocumentModal({
   };
 
   return (
-    // الخلفية بضباب
-    <div
+     <div
      className="absolute inset-0 z-[999999] bg-black/30 backdrop-blur-md flex items-center justify-center p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -112,8 +111,7 @@ export default function DocumentModal({
         className="hidden"
       />
 
-      {/* الدايف الكبير: 390 × 550 */}
-      <div
+       <div
         className="relative bg-white flex flex-col items-center shadow-2xl overflow-hidden"
         style={{
           width: 390,

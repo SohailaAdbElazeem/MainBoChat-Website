@@ -1,4 +1,4 @@
-// src/app/chats/layout.tsx  (Server Component)
+// src/app/chats/layout.tsx 
 import { cookies } from "next/headers";
 import { SocketProvider } from "./_components/hooks/useSocket";
 
