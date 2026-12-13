@@ -208,8 +208,12 @@ interface ImageViewerProps {
   images: string[];
   currentIndex: number;
   onClose: () => void;
-  onNext: () => void;
+  // onNext: () => void;
+  // onPrev: () => void;
+  // onAddImages?: (newFiles: FileList) => void;
+    onNext: () => void;
   onPrev: () => void;
+  readOnly?: boolean;
   onAddImages?: (newFiles: FileList) => void;
   onDeleteImage?: (index: number) => void;
   onSendWithCaption?: (caption: string) => void;
@@ -220,7 +224,10 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
   currentIndex,
   onClose,
   onNext,
-  onPrev,
+  // onPrev,
+  // onAddImages,
+    onPrev,
+  readOnly = false,
   onAddImages,
   onDeleteImage,
   onSendWithCaption
@@ -261,11 +268,13 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
   };
 
   return (
+   
     <div
-      className="fixed inset-0 z-[999999] bg-black/40 flex items-center justify-center p-4 animate-fadeIn"
-      onClick={onClose}
-    >
+  className="absolute inset-0 z-[999999] bg-black/30 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
+  onClick={onClose}
+>
       <input
+
         type="file"
         ref={fileInputRef}
         onChange={handleFileChange}
@@ -284,8 +293,10 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-4">
+        {/* <div className="flex items-center justify-between px-6 py-4"> */}
+        <div className="flex items-center justify-between px-6 py-4" style={{ minHeight: '68px' }}>
           <div className="flex items-center gap-3">
+            {/* {!readOnly && ( */}
             <button
               onClick={onClose}
               className="flex items-center justify-center rounded-full transition-all transform hover:scale-105 active:scale-95 cursor-pointer"
@@ -294,14 +305,16 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
             >
               <img src="/imgs/close.svg" alt="إغلاق" style={{ width: '17px', height: '17px' }} />
             </button>
-            <span
-              className="font-medium text-black"
-              style={{ fontFamily: 'Cairo, sans-serif', fontSize: '25px', lineHeight: '1', textAlign: 'right' }}
-            >
-              إرسال صورة
-            </span>
+{/* )} */}
+   
+                <span
+                className="font-medium text-black"
+                style={{ fontFamily: 'Cairo, sans-serif', fontSize: '25px', lineHeight: '1', textAlign: 'right' }}
+              >
+                {readOnly ? 'عرض الصور' : 'إرسال صورة'}
+              </span>
           </div>
-
+ {!readOnly && (
           <button
             onClick={() => fileInputRef.current?.click()}
             className="flex items-center justify-center rounded-full transition-all transform hover:scale-105 active:scale-95 cursor-pointer"
@@ -310,6 +323,7 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
           >
             <img src="/imgs/Add.svg" alt="إضافة صورة" style={{ width: '17px', height: '17px', transform: 'rotate(-90deg)' }} />
           </button>
+                    )}
         </div>
 
         <div className="relative flex-1 flex items-center justify-center px-4 overflow-hidden my-auto">
@@ -320,6 +334,7 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
               style={{ width: '125px', height: '255px', borderRadius: '20px', overflow: 'hidden', background: 'linear-gradient(270deg, rgba(255, 255, 255, 0) 14.83%, #FFFFFF 79.89%)' }}
             >
               <img src={images[prevIndex]} alt="السابقة" className="w-full h-full object-cover" />
+              {!readOnly && (
               <div
                 className="absolute top-2 right-7 flex items-center justify-center shadow-md"
                 style={{
@@ -341,6 +356,7 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
                   }}
                 />
               </div>
+               )}
             </div>
           )}
 
@@ -354,6 +370,7 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
               className="w-full h-full object-cover"
               style={{ borderRadius: '37px' }}
             />
+{!readOnly && (
 
             <div className="absolute top-3 inset-x-0 flex items-center justify-center gap-[5px] z-20 px-3 pointer-events-none">
               <button
@@ -404,8 +421,8 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
                 />
               </div>
             </div>
+)}
           </div>
-
           {nextIndex !== null && (
             <div
               onClick={onNext}
@@ -413,6 +430,7 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
               style={{ width: '125px', height: '255px', borderRadius: '20px', overflow: 'hidden', background: 'linear-gradient(90deg, rgba(255, 255, 255, 0) 14.83%, #FFFFFF 79.89%)' }}
             >
               <img src={images[nextIndex]} alt="التالية" className="w-full h-full object-cover" />
+                  {!readOnly && (
               <div
                 className="absolute top-2 left-10 flex items-center justify-center shadow-md"
                 style={{
@@ -434,6 +452,8 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
                   }}
                 />
               </div>
+                  )}
+
             </div>
           )}
         </div>
@@ -447,7 +467,7 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
             />
           ))}
         </div>
-
+{!readOnly ? (
         <div className="px-6 pb-5 pt-2 flex justify-center">
           <div
             className="flex items-center justify-between relative overflow-hidden"
@@ -475,6 +495,9 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
             </div>
           </div>
         </div>
+     ) : (
+  <div style={{ height: '75px' }} />
+)}
       </div>
     </div>
   );
@@ -499,7 +522,7 @@ const LastSeenText = ({ user }: { user: any }) => {
 
   if (label === 'متصل الآن') {
     return (
-      <span className="text-xs font-semibold text-[#22C55E]">
+      <span className="text-xs font-semibold text-[#D72229]">
         متصل الآن
       </span>
     );
@@ -1600,27 +1623,17 @@ const sendText = useCallback(
   ): Promise<Message | null> => {
     const isGroup =
       typeof asGroup === "boolean" ? asGroup : Boolean(isGroupRef.current);
-
-    // const res: any = isGroup
-      // ? await request("group.sendMessage", {
-      //     groupId: to,
-      //     text,
-      //     type: "text",
-      //     ...(replyId ? { replyTo: replyId } : {}),
-      //   })
     const res: any = isGroup
-  ? await request("group.sendMessage", { groupId: to, text })
-  : await request("chat.sendMessage", {
-      receiver: to,
-      message: text,
-      ...(replyId ? { replyTo: replyId } : {}),
-    });
-      // : await request("chat.sendMessage", {
-      //     receiver: to,
-      //     message: text,
-      //     ...(replyId ? { replyTo: replyId } : {}),
-      //   });
-
+      ? await request("group.sendMessage", {
+          groupId: to,
+          text,
+          ...(replyId ? { replyTo: replyId } : {}),
+        })
+      : await request("chat.sendMessage", {
+          receiver: to,
+          message: text,
+          ...(replyId ? { replyTo: replyId } : {}),
+        });
     return extractSavedMessage(res);
   },
   [request]
@@ -1706,6 +1719,96 @@ toast.error(sendErrorText(err));
     }
   }
 }, [text, replyTo, receiverData?.name, sendText, replaceTempMessage, chatKind,connected]);
+
+// const handleSendLocation = useCallback(async (lat: number, lng: number) => {
+//   const effMy = myIdRef.current;
+//   const effTarget = receiverIdRef.current;
+//   if (!effMy || !effTarget) return;
+//   if (!connected || chatKind === 'unknown') {
+//     toast.error('جاري الاتصال بالسيرفر، حاولي بعد لحظات');
+//     return;
+//   }
+//   const effIsGroup = chatKind === 'group';
+//   const body = `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+//   const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+//   const tempMsg = {
+//     _id: tempId,
+//     message: body,
+//     text: body,
+//     sender: effMy,
+//     ...(effIsGroup ? { groupId: effTarget } : { receiver: effTarget }),
+//     timestamp: new Date().toISOString(),
+//     type: 'text',
+//   } as Message;
+
+//   setMessages((prev) => [...prev, tempMsg]);
+
+//   try {
+//     const saved = await sendText(effTarget, body, undefined, effIsGroup);
+//     if (!saved?._id) throw new Error('Missing saved message _id');
+//     replaceTempMessage(tempId, {
+//       ...saved,
+//       message: saved.message ?? saved.text ?? body,
+//       ...(effIsGroup
+//         ? { groupId: saved.groupId || effTarget }
+//         : { receiver: saved.receiver || effTarget }),
+//     });
+//   } catch (err: any) {
+//     setMessages((prev) => prev.map((m) => (m._id === tempId ? { ...m, _sendFailed: true } : m)));
+//     toast.error(sendErrorText(err));
+//   }
+// }, [connected, chatKind, sendText, replaceTempMessage]);
+
+const handleSendLocation = useCallback(async (lat: number, lng: number) => {
+  const effMy = myIdRef.current;
+  const effTarget = receiverIdRef.current;
+  if (!effMy || !effTarget) return;
+  if (!connected || chatKind === 'unknown') {
+    toast.error('جاري الاتصال بالسيرفر، حاولي بعد لحظات');
+    return;
+  }
+  const effIsGroup = chatKind === 'group';
+  const link = `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+  const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+  const tempMsg = {
+    _id: tempId,
+    message: effIsGroup ? link : '',
+    sender: effMy,
+    ...(effIsGroup ? { groupId: effTarget } : { receiver: effTarget }),
+    timestamp: new Date().toISOString(),
+    type: effIsGroup ? 'text' : 'location',
+    ...(effIsGroup ? {} : { lat, lng }),
+  } as any as Message;
+
+  setMessages((prev) => [...prev, tempMsg]);
+
+  try {
+    let saved: Message | null;
+    if (effIsGroup) {
+      saved = await sendText(effTarget, link, undefined, true);
+    } else {
+      const res: any = await request('chat.sendLocation', {
+        receiver: effTarget,
+        lat,
+        lng,
+      });
+      saved = extractSavedMessage(res);
+    }
+    if (!saved?._id) throw new Error('Missing saved message _id');
+    console.log('saved location message:', saved); // شوفي شكلها هنا
+    replaceTempMessage(tempId, {
+      ...saved,
+      ...(effIsGroup
+        ? { groupId: saved.groupId || effTarget }
+        : { receiver: saved.receiver || effTarget }),
+    });
+  } catch (err: any) {
+    setMessages((prev) => prev.map((m) => (m._id === tempId ? { ...m, _sendFailed: true } : m)));
+    toast.error(sendErrorText(err));
+  }
+}, [connected, chatKind, request, sendText, replaceTempMessage]);
   // ================= عرض الـ Reply في شريط الإدخال =================
   const renderReplyInput = () => {
     if (!replyTo) return null;
@@ -2006,8 +2109,13 @@ toast.error(sendErrorText(err));
             new Date(a.timestamp || a.createdAt || 0).getTime() -
             new Date(b.timestamp || b.createdAt || 0).getTime()
         );
-        setMessages(list.map((m) => normalizeMsg(m, list)));
-
+        // setMessages(list.map((m) => normalizeMsg(m, list)));
+      setMessages(
+        list.map((m) => {
+          const n = normalizeMsg(m, list);
+          return chatKind === 'group' ? { ...n, _readLocal: true } : n;
+        })
+      ); 
         if (chatKind === 'private') {
           list
             .filter((m) => m.sender !== myId && !m.delivered)
@@ -2383,6 +2491,15 @@ const ok = await uploadMedia({
     setShowAttachMenu(false); // إغلاق قائمة المرفقات
   };
 
+  const handleSendMyLocation = () => {
+  setShowAttachMenu(false);
+  if (!navigator.geolocation) return toast.error('المتصفح لا يدعم تحديد الموقع');
+  navigator.geolocation.getCurrentPosition(
+    (pos) => handleSendLocation(pos.coords.latitude, pos.coords.longitude),
+    () => toast.error('تعذر تحديد الموقع، اسمحي بالوصول من المتصفح'),
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+};
 
   
 const handleAddMoreDocs = (newFiles: File[]) => {
@@ -3014,8 +3131,7 @@ const handleRemoveMember = useCallback((member: any) => {
             src="/imgs/prv.svg"
             className="w-[11px] h-[18px] object-cover cursor-pointer"
             alt="back"
-            // onClick={() => router.back()}
-            onClick={() => router.push('/chats')}
+             onClick={() => router.push('/chats')}
           />
 
           <div className="relative inline-block">
@@ -3059,7 +3175,7 @@ const handleRemoveMember = useCallback((member: any) => {
                 }}
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="flex items-center justify-between mb-4">
+                 <div className="flex items-center justify-between mb-4">
                   <button
                     onClick={() => setShowGroupDetails(false)}
                     className="w-9 h-9 flex items-center justify-center rounded-full bg-[#0000001A] hover:bg-black/20 flex-shrink-0"
@@ -3378,8 +3494,7 @@ const handleRemoveMember = useCallback((member: any) => {
                           }}
                           className="w-5 h-5 flex items-center justify-center flex-shrink-0"
                         >
-                          {/* <img src="/imgs/edit.svg" alt="تعديل" className="w-3.5 h-3.5" /> */}
-                          <img
+                           <img
                             src="/imgs/AditGroup.svg"
                             alt="تعديل"
                             style={{
@@ -3933,7 +4048,18 @@ const handleRemoveMember = useCallback((member: any) => {
   myId={myId}
   onRetry={retrySend}
   index={idx}
-  recieverImg={receiverData?.img || '/imgs/user.png'}
+  // recieverImg={receiverData?.img || '/imgs/user.png'}
+  recieverImg={
+  isGroup
+    ? (
+        (m as any).img ||
+        (m as any).senderImg ||
+        (m as any).userImg ||
+        groupMembers.find((g: any) => g.userId === m.sender)?.img ||
+        '/imgs/user.png'
+      )
+    : (receiverData?.img || '/imgs/user.png')
+}
   // prevMessage={messages[idx - 1]}
   prevMessage={groupedMessages[idx - 1]?.group.slice(-1)[0]}
 groupMessages={group.length > 1 ? group : undefined}
@@ -4308,6 +4434,22 @@ groupMessages={group.length > 1 ? group : undefined}
     <img src="/imgs/document.svg" alt="مستند" style={{ width: 20, height: 20 }} />
   </div>
 </button>
+
+
+<button
+  type="button"
+  onClick={handleSendMyLocation}
+  className="w-full flex items-center justify-between px-4 py-3 hover:bg-white/50 transition-all duration-200"
+  style={{ borderTop: '1px solid rgba(60,60,67,0.1)' }}
+>
+  <span style={{ fontFamily: 'Cairo, sans-serif', fontWeight: 600, fontSize: '15px', color: '#000' }}>
+    الموقع
+  </span>
+  <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center flex-shrink-0 shadow-sm">
+    <img src="/imgs/location.svg" alt="الموقع" style={{ width: 20, height: 20 }} />
+  </div>
+</button>
+
                 </div>
               )}
             </div>
@@ -4764,6 +4906,7 @@ groupMessages={group.length > 1 ? group : undefined}
       {/* ================= Image Viewer Modal ================= */}
       {imageViewerOpen && viewerImages.length > 0 && (
         <ImageViewer
+        readOnly
           images={viewerImages}
           currentIndex={viewerCurrentIndex}
           onClose={closeImageViewer}
@@ -5374,6 +5517,7 @@ groupMessages={group.length > 1 ? group : undefined}
           }}
         >
           {/* Header */}
+
           <div className="flex items-center gap-2 mb-4 flex-shrink-0">
             <button
               onClick={handleCancelAddMembers}

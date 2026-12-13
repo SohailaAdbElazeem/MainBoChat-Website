@@ -9,6 +9,7 @@ import VoicePlayer from "./VoicePlayer";
 import { MessageMenu } from "./MessageMenu";
 import "../css/custom.css";
 import wsService from "@/lib/websocketService";
+import LocationBubble, { getLocation } from "./LocationBubble";
 
 // ================= دوال مساعدة للملفات =================
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "https://bo-chat.space";
@@ -27,12 +28,19 @@ const getFileIcon = (type: string): string => {
   }
 };
 
+// const formatFileSize = (bytes: number): string => {
+//   if (bytes === 0) return '0 B';
+//   const k = 1024;
+//   const sizes = ['B', 'KB', 'MB', 'GB'];
+//   const i = Math.floor(Math.log(bytes) / Math.log(k));
+//   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+// };
 const formatFileSize = (bytes: number): string => {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  if (!bytes) return '0 بايت';
+  if (bytes < 1024) return `${bytes} بايت`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} كيلو بايت`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} م.ب`;
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} ج.ب`;
 };
 
 const getFileExtension = (fileName: string): string => {
@@ -223,19 +231,32 @@ export const MessageItem = ({
   groupMessages?: Message[];
 }) => {
   const mine = m.sender === myId;
+   
   const isMessageRead =
-    (m as any).isRead === true ||
-    (m as any).read === true ||
-    (m as any).seen === true ||
-    (m as any).isSeen === true ||
-    (m as any).readBy === myId ||
-    (Array.isArray((m as any).readBy) && (m as any).readBy.length > 0) ||
-    (Array.isArray((m as any).seenBy) && (m as any).seenBy.length > 0);
+  (m as any)._readLocal === true ||
+  (m as any).isRead === true ||
+  (m as any).read === true ||
+  (m as any).seen === true ||
+  (m as any).isSeen === true ||
+  (m as any).readBy === myId ||
+  (Array.isArray((m as any).readBy) && (m as any).readBy.length > 0) ||
+  (Array.isArray((m as any).seenBy) && (m as any).seenBy.length > 0);
   const isThird = (index + 1) % 2 === 0;
   const mediaUrl = useMediaUrl(m.media ?? (m as any).fileData);
   const groupUrls = useGroupUrls(groupMessages);
-  const firstUrl = m.type === 'text' || !m.type ? extractFirstUrl(m.message) : null;
-  const linkPreview = useLinkPreview(firstUrl);
+  // const firstUrl = m.type === 'text' || !m.type ? extractFirstUrl(m.message) : null;
+  // const linkPreview = useLinkPreview(firstUrl);
+const loc = getLocation(m);
+  // const loc = m.type === 'text' || !m.type ? parseLocation(m.message) : null;
+const firstUrl = !loc && (m.type === 'text' || !m.type) ? extractFirstUrl(m.message) : null;
+const linkPreview = useLinkPreview(firstUrl);
+
+const locationTime = (() => {
+  const d = new Date(m.timestamp);
+  const h = d.getHours();
+  return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h >= 12 ? 'مساء' : 'صباحًا'}`;
+})();
+
 
   const [showMenu, setShowMenu] = useState(false);
   const [menuPosition, setMenuPosition] = useState({ x: 0, y: 0 });
@@ -436,6 +457,23 @@ const renderLikeIcon = (_extra?: string) =>
     />
   );
 
+    // ذيل الرسالة الطويلة (مربع 15×15 مايل 45° بارز من نص الجنب)
+ 
+  const renderLongTail = (bgColor: string) => (
+  <div
+    style={{
+      position: 'absolute',
+      width: 15,
+      height: 15,
+      top: '50%',
+      [mine ? 'right' : 'left']: -6,
+      transform: 'translateY(-50%) rotate(45deg)',
+      borderRadius: 4,
+      background: bgColor,
+      pointerEvents: 'none',
+    }}
+  />
+);
   // ================= عرض رسالة محذوفة =================
   const renderDeletedMessage = () => {
     return (
@@ -481,52 +519,273 @@ const renderLikeIcon = (_extra?: string) =>
   };
 
   // ================= عرض الملف =================
-  const renderFileMessage = () => {
-    const fileUrl = mediaUrl || '';
-    const fileName = m.fileName || m.message || 'ملف';
-    const fileSize = m.fileSize || 0;
-    const fileType = m.type || 'file';
-    const fileExtension = getFileExtension(fileName);
-    const icon = getFileIcon(fileType);
+const getFileTypeLabel = (
+  fileName: string,
+  mimeType?: string,
+  msgType?: string,
+  fileUrl?: string
+): string => {
+  const typeMap: Record<string, string> = {
+    pdf: 'PDF',
+    word: 'WORD',
+    excel: 'EXCEL',
+    powerpoint: 'PPT',
+    archive: 'ZIP',
+    text: 'TXT',
+  };
+  const t = (msgType || '').toLowerCase();
+  if (typeMap[t]) return typeMap[t];
 
-    return (
-       <div className={rowClass} style={rowStyle}>
+  // 2) من امتداد اسم الملف (أو من الـ URL كـ fallback)
+  const extractExt = (str?: string): string => {
+    if (!str) return '';
+    const clean = str.split('?')[0].split('#')[0].trim();
+    const idx = clean.lastIndexOf('.');
+    if (idx <= 0 || idx === clean.length - 1) return '';
+    const e = clean.slice(idx + 1).toLowerCase();
+    return /^[a-z0-9]{1,5}$/.test(e) ? e : '';
+  };
+
+  const extMap: Record<string, string> = {
+    pdf: 'PDF',
+    doc: 'WORD', docx: 'WORD',
+    xls: 'EXCEL', xlsx: 'EXCEL',
+    ppt: 'PPT', pptx: 'PPT',
+    txt: 'TXT',
+    zip: 'ZIP', rar: 'ZIP', '7z': 'ZIP',
+    png: 'IMG', jpg: 'IMG', jpeg: 'IMG', gif: 'IMG', webp: 'IMG',
+  };
+
+  const ext = extractExt(fileName) || extractExt(fileUrl);
+  if (extMap[ext]) return extMap[ext];
+  if (ext) return ext.toUpperCase();
+
+  // 3) من mimeType
+  const mime = (mimeType || '').toLowerCase();
+  if (mime.includes('pdf')) return 'PDF';
+  if (mime.includes('word') || mime.includes('wordprocessingml')) return 'WORD';
+  if (mime.includes('excel') || mime.includes('spreadsheetml')) return 'EXCEL';
+  if (mime.includes('powerpoint') || mime.includes('presentationml')) return 'PPT';
+  if (mime.includes('zip') || mime.includes('rar') || mime.includes('compressed')) return 'ZIP';
+  if (mime.startsWith('image/')) return 'IMG';
+  if (mime.startsWith('text/')) return 'TXT';
+
+  // 4) لو m.type قيمة مش معروفة (مثلاً 'document') اعرضيها بدل FILE
+  if (t && t !== 'file') return t.toUpperCase();
+
+  return 'FILE';
+};
+
+// استخراج اسم الملف من الـ URL
+const extractFileNameFromUrl = (url?: string): string => {
+  if (!url) return '';
+  try {
+    const u = new URL(url, API_BASE);
+    const last = decodeURIComponent(u.pathname.split('/').pop() || '');
+    return /\.[a-z0-9]{1,5}$/i.test(last) ? last : '';
+  } catch {
+    return '';
+  }
+};
+
+const getUploadedFileName = (
+  m: any,
+  fileUrl: string,
+  fallbackLabel: string
+): string => {
+  const direct =
+    m.fileName ||
+    m.filename ||
+    m.originalName ||
+    m.originalFileName ||
+    m.fileOriginalName ||
+    m.name;
+  if (typeof direct === 'string' && direct.trim()) return direct.trim();
+
+  const fromUrl = extractFileNameFromUrl(fileUrl);
+  if (fromUrl) return fromUrl;
+
+  const msg = (m.message || '').trim();
+  if (msg && /\.[a-z0-9]{1,5}$/i.test(msg)) return msg;
+
+  return fallbackLabel;
+};
+
+const renderFileMessage = () => {
+  const fileUrl = mediaUrl || '';
+
+  const fileTypeLabel = getFileTypeLabel(
+    m.fileName || m.message || '',
+    (m as any).mimeType ||
+      (m as any).fileType ||
+      (m as any).fileMimeType ||
+      (m as any).contentType,
+    m.type,
+    fileUrl
+  );
+
+  const fileName = getUploadedFileName(m, fileUrl, fileTypeLabel);
+  const fileSize = m.fileSize || 0;
+  const fileExtension = fileTypeLabel;
+
+  const pages = (m as any).pageCount as number | undefined;
+  const thumb = (m as any).thumbnail
+    ? resolveMediaItem((m as any).thumbnail)
+    : null;
+
+  const cardBg = mine ? '#D72229' : '#F3F5FF';
+  const titleColor = mine ? '#FFFFFF' : '#D72229';
+  const detailsColor = mine ? 'rgba(255,255,255,0.75)' : '#B4B4B9';
+  const badgeBg = mine ? '#FFFFFF' : '#D72229';
+  const badgeColor = mine ? '#D72229' : '#FFFFFF';
+
+  // الترتيب هنا مهم جداً عشان الـ RTL
+  // المصفوفة: النوع - الحجم - الصفحات
+  // هتتعرض في الشاشة من اليمين لليسار: النوع (يمين) - الحجم (نص) - الصفحات (شمال)
+  const detailsParts = [
+    fileExtension,                         // PDF
+    formatFileSize(fileSize),              // 40 م.ب
+    pages ? `${pages} صفحات` : null,       // 10 صفحات (لو موجود)
+  ].filter(Boolean);
+
+  return (
+    <div className={rowClass} style={rowStyle}>
+      <div
+        dir="rtl"
+        style={{
+          position: 'relative',
+          width: 300,
+          borderRadius: 30,
+          background: cardBg,
+          overflow: 'hidden',
+          cursor: 'pointer',
+        }}
+        className={`${isThird ? (mine ? 'message-mine' : 'message-other') : ''} ${
+          m._sendFailed ? 'opacity-60' : ''
+        }`}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (fileUrl && onFileClick) onFileClick(fileUrl, fileName);
+          else if (fileUrl) window.open(fileUrl, '_blank');
+        }}
+        onDoubleClick={() => handleLike()}
+      >
+        {thumb && (
+          <img
+            src={thumb}
+            alt="preview"
+            style={{
+              width: '100%',
+              height: 110,
+              objectFit: 'cover',
+              objectPosition: 'top',
+              display: 'block',
+            }}
+          />
+        )}
+
         <div
-          style={{ position: 'relative' }}
-          className={`flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-all duration-200 min-w-[200px] max-w-[280px] ${
-            mine ? "bg-[#D72229] text-white" : "bg-[#F3F5FF] text-[#D72229]"
-          } ${isThird ? (mine ? "message-mine" : "message-other") : ""}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (fileUrl && onFileClick) {
-              onFileClick(fileUrl, fileName);
-            } else if (fileUrl) {
-              window.open(fileUrl, '_blank');
-            }
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            padding: '14px 16px',
           }}
-          onDoubleClick={() => handleLike()}
         >
-          {renderTail(mine ? '#D72229' : '#F3F5FF')}
-          <div className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 bg-white/20">
-            <img src={icon} alt={fileType} className="w-7 h-7 object-contain" />
+          <div
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: 20,
+              background: badgeBg,
+              color: badgeColor,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontFamily: 'Cairo, sans-serif',
+              fontWeight: 600,
+              fontSize:
+                fileExtension.length >= 5
+                  ? 10
+                  : fileExtension.length === 4
+                  ? 12
+                  : 15,
+              flexShrink: 0,
+            }}
+          >
+            {fileExtension}
           </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium truncate">{fileName}</p>
-            <div className="flex items-center gap-2 text-xs opacity-70">
-              <span>{fileExtension}</span>
-              <span>•</span>
-              <span>{formatFileSize(fileSize)}</span>
+
+          <div style={{ flex: 1, minWidth: 0, textAlign: 'right' }}>
+            <div
+              dir="ltr"
+              title={fileName}
+              style={{
+                fontFamily: 'Cairo, sans-serif',
+                fontWeight: 600,
+                fontSize: 17,
+                color: titleColor,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                textAlign: 'right',
+              }}
+            >
+              {fileName}
             </div>
-          </div>
-          <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center flex-shrink-0">
-            <img src="/icons/download.svg" alt="تحميل" className="w-4 h-4" />
+
+            {/* التفاصيل: النوع - الحجم - الصفحات */}
+            <div
+              dir="rtl"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 6,
+                marginTop: 4,
+                fontFamily: 'Cairo, sans-serif',
+                fontWeight: 500,
+                fontSize: 13,
+                color: detailsColor,
+              }}
+            >
+              {detailsParts.map((part, i) => (
+                <span
+                  key={i}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  {i > 0 && (
+                    <span style={{ opacity: 0.6, lineHeight: 1 }}>•</span>
+                  )}
+                  <span style={{ whiteSpace: 'nowrap' }}>{part}</span>
+                </span>
+              ))}
+            </div>
           </div>
         </div>
 
-        {renderLikeIcon()}
+        {typeof m.uploadProgress === 'number' && (
+          <div
+            style={{
+              height: 3,
+              background: mine ? 'rgba(255,255,255,0.3)' : '#E5E7EB',
+            }}
+          >
+            <div
+              style={{
+                width: `${m.uploadProgress}%`,
+                height: '100%',
+                background: mine ? '#FFFFFF' : '#D72229',
+              }}
+            />
+          </div>
+        )}
       </div>
-    );
-  };
+
+      {renderLikeIcon()}
+    </div>
+  );
+};
 
   // ================= عرض الصورة =================
   const renderImageMessage = () => {
@@ -678,26 +937,56 @@ const renderLikeIcon = (_extra?: string) =>
   };
 
   // ================= عرض الفيديو =================
-  const renderVideoMessage = () => {
-    if (!mediaUrl) return null;
+const renderVideoMessage = () => {
+  if (!mediaUrl) return null;
 
-    return (
-       <div className={rowClass} style={rowStyle}>
-        <div style={{ position: 'relative' }}>
+  return (
+    <div className={rowClass} style={rowStyle}>
+      <div
+        style={{ position: "relative", display: "inline-block" }}
+        onDoubleClick={() => handleLike()}
+      >
+        <div
+          className={`overflow-hidden rounded-[18px] ${
+            mine ? "bg-[#D72229]" : "bg-[#F3F5FF]"
+          } ${isThird ? (mine ? "message-mine" : "message-other") : ""}`}
+          style={{ width: 200, height: 160 }}
+        >
           <video
             src={mediaUrl}
             controls
-            style={{ maxWidth: "100%", borderRadius: 8, maxHeight: 300 }}
             controlsList="nodownload noremoteplayback"
             disablePictureInPicture
-            className="rounded-[18px]"
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              display: "block",
+              opacity: typeof m.uploadProgress === "number" ? 0.6 : 1,
+            }}
           />
-          {renderTail(mine ? '#D72229' : '#F3F5FF')}
         </div>
+
+        {renderTail(mine ? '#D72229' : '#F3F5FF')}
+
+        {typeof m.uploadProgress === "number" && (
+          <div
+            style={{
+              position: "absolute",
+              top: "50%",
+              left: "50%",
+              transform: "translate(-50%, -50%)",
+            }}
+          >
+            <ProgressCircle value={m.uploadProgress} />
+          </div>
+        )}
+
         {renderLikeIcon(" brightness(90%) contrast(95%)")}
       </div>
-    );
-  };
+    </div>
+  );
+};
 
   // ================= عرض الصوت =================
   const renderAudioMessage = () => {
@@ -752,23 +1041,32 @@ const renderLikeIcon = (_extra?: string) =>
     );
   };
 
-  // ================= عرض الرسالة النصية =================
+ 
+    // ================= عرض الرسالة النصية =================
   const renderTextMessage = () => {
-    const reply = m.replyTo;
-    const hasReply = !!(reply && (reply.message || reply.type));
+    const reply: any = m.replyTo;
+    const hasReply = !!(reply && (reply._id || reply.message || reply.type));
+    const replyDeleted = !!reply?.deleted;
 
     let replyPreviewText = (reply?.message || '').trim();
     let replyIcon = '';
-    if (reply?.type && reply.type !== 'text') {
+
+    if (replyDeleted) {
+      replyIcon = '🚫';
+      replyPreviewText = 'تمت إزالة هذه الرسالة';
+    } else if (reply?.type && reply.type !== 'text') {
       const t = reply.type;
       if (t === 'image') { replyIcon = '📷'; replyPreviewText = 'صورة'; }
       else if (t === 'video') { replyIcon = '🎬'; replyPreviewText = 'فيديو'; }
       else if (t === 'audio') { replyIcon = '🎵'; replyPreviewText = 'رسالة صوتية'; }
       else if (t === 'sticker') { replyIcon = '🎨'; replyPreviewText = 'ملصق'; }
+      else if (t === 'location') { replyIcon = '📍'; replyPreviewText = 'موقع'; }
       else { replyIcon = '📎'; replyPreviewText = reply.fileName || 'ملف'; }
     }
-
     const fullReplyText = `${replyIcon ? replyIcon + ' ' : ''}${replyPreviewText}`;
+
+    const isLongText = (m.message || '').length > 45 || (m.message || '').includes('\n');
+    const bg = mine ? '#D72229' : '#F3F5FF';
 
     return (
       <div
@@ -780,7 +1078,7 @@ const renderLikeIcon = (_extra?: string) =>
             dir="rtl"
             onClick={(e) => {
               e.stopPropagation();
-              if (onJumpToMessage && reply?._id) {
+              if (!replyDeleted && onJumpToMessage && reply?._id) {
                 onJumpToMessage(reply._id);
               }
             }}
@@ -790,14 +1088,14 @@ const renderLikeIcon = (_extra?: string) =>
               minWidth: '187px',
               minHeight: '50px',
               borderRadius: '25px',
-              border: '1px solid #D72229',
+              border: `1px solid ${replyDeleted ? '#B4B4B9' : '#D72229'}`,
               background: '#ffffff',
               padding: '12px 20px',
               fontFamily: 'Cairo, sans-serif',
               fontWeight: 600,
               fontSize: '14px',
               lineHeight: '1',
-              color: '#D72229',
+              color: replyDeleted ? '#B4B4B9' : '#D72229',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -809,21 +1107,27 @@ const renderLikeIcon = (_extra?: string) =>
             <span className="truncate">{fullReplyText}</span>
           </div>
         )}
-
-         <div className={rowClass} style={rowStyle}>
+{/* 
+        <div className={rowClass} style={rowStyle}>
           <div
-            style={{ position: 'relative' }}
+            style={{
+              position: 'relative',
+              ...(isLongText ? { width: 'min(100%, 300px)' } : {}),
+            }}
             className={`
               ${mine ? "text-white bg-[#D72229]" : "text-[#D72229] bg-[#F3F5FF]"}
               ${isThird ? (mine ? "message-mine" : "message-other") : ""}
-              flex items-center justify-center px-5 py-2.5
-              text-[18px] !rounded-[25px]
+              flex items-center ${isLongText ? 'justify-start px-6 py-5' : 'justify-center px-5 py-2.5'}
+              text-[18px] ${isLongText ? '!rounded-[30px]' : '!rounded-[30px]'}
               ${m._sendFailed ? 'opacity-60' : ''}
             `}
             onDoubleClick={() => handleLike()}
           >
-            {renderTail(mine ? '#D72229' : '#F3F5FF')}
-            <span className="block whitespace-pre-wrap break-words">
+            {renderTail(bg)}
+            <span
+              className="block whitespace-pre-wrap break-words"
+              style={isLongText ? { lineHeight: 2.1, textAlign: 'right' } : undefined}
+            >
               {renderLinkedText(m.message)}
               {m.edited && (
                 <span className="text-[10px] opacity-60 mr-2 inline-block">(تم التعديل)</span>
@@ -832,10 +1136,136 @@ const renderLikeIcon = (_extra?: string) =>
           </div>
 
           {renderLikeIcon()}
+        </div> */}
+
+          <div className={rowClass} style={{ ...rowStyle, alignItems: 'center' }}>
+          <div
+            style={{
+              position: 'relative',
+              width: isLongText ? 300 : undefined,
+              maxWidth: '100%',
+              flexShrink: 0,
+            }}
+          >
+            <div
+              className={`
+                relative
+                ${mine ? "text-white bg-[#D72229]" : "text-[#D72229] bg-[#F3F5FF]"}
+                 ${!isLongText && isThird ? (mine ? "message-mine" : "message-other") : ""}
+                flex items-center ${isLongText ? 'justify-start px-6 py-5' : 'justify-center px-5 py-2.5'}
+                text-[18px] !rounded-[30px]
+                ${m._sendFailed ? 'opacity-60' : ''}
+              `}
+              onDoubleClick={() => handleLike()}
+            >
+              {isLongText ? renderLongTail(bg) : renderTail(bg)}
+              {/* {renderTail(bg)} */}
+              <span
+                className="block whitespace-pre-wrap break-words"
+                style={isLongText ? { lineHeight: 2.1, textAlign: 'right' } : undefined}
+              >
+                {renderLinkedText(m.message)}
+                {m.edited && (
+                  <span className="text-[10px] opacity-60 mr-2 inline-block">(تم التعديل)</span>
+                )}
+              </span>
+            </div>
+
+            {renderLikeIcon()}
+          </div>
         </div>
       </div>
     );
   };
+
+  // const renderTextMessage = () => {
+  //    const reply: any = m.replyTo;
+  //     const hasReply = !!(reply && (reply._id || reply.message || reply.type));
+  //     const replyDeleted = !!reply?.deleted;
+
+  //     let replyPreviewText = (reply?.message || '').trim();
+  //     let replyIcon = '';
+
+  //     if (replyDeleted) {
+  //       replyIcon = '🚫';
+  //       replyPreviewText = 'تمت إزالة هذه الرسالة';
+  //     } else if (reply?.type && reply.type !== 'text') {
+  //       const t = reply.type;
+  //       if (t === 'image') { replyIcon = '📷'; replyPreviewText = 'صورة'; }
+  //       else if (t === 'video') { replyIcon = '🎬'; replyPreviewText = 'فيديو'; }
+  //       else if (t === 'audio') { replyIcon = '🎵'; replyPreviewText = 'رسالة صوتية'; }
+  //       else if (t === 'sticker') { replyIcon = '🎨'; replyPreviewText = 'ملصق'; }
+  //       else { replyIcon = '📎'; replyPreviewText = reply.fileName || 'ملف'; }
+  //     }
+  //   const fullReplyText = `${replyIcon ? replyIcon + ' ' : ''}${replyPreviewText}`;
+
+  //   return (
+  //     <div
+  //       className={`flex flex-col gap-1 ${mine ? "items-start" : "items-end"}`}
+  //       style={{ maxWidth: '100%' }}
+  //     >
+  //       {hasReply && (
+  //         <div
+  //           dir="rtl"
+          
+  //           onClick={(e) => {
+  //             e.stopPropagation();
+  //             if (!replyDeleted && onJumpToMessage && reply?._id) {
+  //               onJumpToMessage(reply._id);
+  //             }
+  //           }}
+  //           className="cursor-pointer hover:opacity-80 active:scale-[0.98] transition-all"
+  //           title="انتقل إلى الرسالة الأصلية"
+  //           style={{
+  //             minWidth: '187px',
+  //             minHeight: '50px',
+  //             borderRadius: '25px',
+  //              border: `1px solid ${replyDeleted ? '#B4B4B9' : '#D72229'}`,
+  //             background: '#ffffff',
+  //             padding: '12px 20px',
+  //             fontFamily: 'Cairo, sans-serif',
+  //             fontWeight: 600,
+  //             fontSize: '14px',
+  //             lineHeight: '1',
+  //              color: replyDeleted ? '#B4B4B9' : '#D72229',
+  //             display: 'flex',
+  //             alignItems: 'center',
+  //             justifyContent: 'center',
+  //             textAlign: 'center',
+  //             wordBreak: 'break-word',
+  //             maxWidth: '100%',
+  //           }}
+  //         >
+  //           <span className="truncate">{fullReplyText}</span>
+  //         </div>
+  //       )}
+
+  //        <div className={rowClass} style={rowStyle}>
+  //         <div
+  //           style={{ position: 'relative' }}
+  //           className={`
+  //             ${mine ? "text-white bg-[#D72229]" : "text-[#D72229] bg-[#F3F5FF]"}
+  //             ${isThird ? (mine ? "message-mine" : "message-other") : ""}
+  //             flex items-center justify-center px-5 py-2.5
+  //             text-[18px] !rounded-[25px]
+  //             ${m._sendFailed ? 'opacity-60' : ''}
+  //           `}
+  //           onDoubleClick={() => handleLike()}
+  //         >
+  //           {renderTail(mine ? '#D72229' : '#F3F5FF')}
+  //           <span className="block whitespace-pre-wrap break-words">
+  //             {renderLinkedText(m.message)}
+  //             {m.edited && (
+  //               <span className="text-[10px] opacity-60 mr-2 inline-block">(تم التعديل)</span>
+  //             )}
+  //           </span>
+  //         </div>
+
+  //         {renderLikeIcon()}
+  //       </div>
+  //     </div>
+  //   );
+  // };
 
   // ================= عرض رسالة المكالمة =================
   const renderCallMessage = () => {
@@ -1255,6 +1685,27 @@ const renderPreviewCard = ({
       </div>
     );
   };
+
+  // ================= عرض رسالة الموقع =================
+const renderLocationMessage = () => {
+  if (!loc) return renderTextMessage();
+  return (
+    <div
+  style={{ position: 'relative', marginBottom: hasLike ? 18 : 0 }}
+  className={m._sendFailed ? 'opacity-60' : ''}
+  onDoubleClick={() => handleLike()}
+>
+  {renderLongTail(mine ? '#D72229' : '#F3F5FF')}
+  <LocationBubble
+    latitude={loc.latitude}
+    longitude={loc.longitude}
+    time={locationTime}
+  />
+  {renderLikeIcon()}
+</div>
+  );
+};
+
   // ================= اختيار نوع العرض حسب نوع الرسالة =================
   const renderContent = () => {
      
@@ -1262,6 +1713,7 @@ const renderPreviewCard = ({
     if ((m as any).viewOnce && (m.type === 'image' || m.type === 'video')) {
       return renderViewOnceMessage();
     }
+    if (loc) return renderLocationMessage();   // ← الجديد
     if (m.type === 'text' || !m.type) {
       if (firstUrl && !m.replyTo) return renderLinkCard();
       return renderTextMessage();
@@ -1277,6 +1729,12 @@ const renderPreviewCard = ({
     return renderTextMessage();
   };
 
+    const isLongMsg =
+    !m._deleted &&
+    !loc &&
+    (m.type === 'text' || !m.type) &&
+    ((m.message || '').length > 45 || (m.message || '').includes('\n')) &&
+    !(firstUrl && !m.replyTo);
   const centerAligned =
     !m._deleted &&
     (m.type === 'image' ||
@@ -1285,7 +1743,19 @@ const renderPreviewCard = ({
       m.type === 'video' ||
       m.type === 'call' ||
       m.type === 'share' ||
+      !!loc ||
+      isLongMsg ||
       (!!firstUrl && !m.replyTo));
+  // const centerAligned =
+  //   !m._deleted &&
+  //   (m.type === 'image' ||
+  //     m.type === 'audio' ||
+  //     m.type === 'sticker' ||
+  //     m.type === 'video' ||
+  //     m.type === 'call' ||
+  //     m.type === 'share' ||
+  //     !!loc ||
+  //     (!!firstUrl && !m.replyTo));
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }} className="relative">
@@ -1300,8 +1770,12 @@ const renderPreviewCard = ({
       <div
         ref={messageRef}
         data-message-id={m._id}
-        className={`flex-row flex relative ${centerAligned ? 'items-center' : 'items-end'}`}
-        style={{ alignSelf: mine ? "flex-start" : "flex-end", maxWidth: "70%" }}
+         className={`flex-row flex relative ${centerAligned || (m.type === 'text' || !m.type) ? 'items-center' : 'items-end'}`}
+         style={{
+          alignSelf: mine ? "flex-start" : "flex-end",
+          maxWidth: "70%",
+          width: "fit-content",
+        }}
         onContextMenu={handleLongPress}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}

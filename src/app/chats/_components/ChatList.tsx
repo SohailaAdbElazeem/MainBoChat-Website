@@ -596,8 +596,13 @@ export default function ChatList({
 
             {searchedChats.map((chat) => {
               const isLastFromMe = chat.lastMessage?.sender === myUserId;
-              const isMessageSeen =
-                chat.seen === true || chat.lastMessage?.seenBy === true;
+              // const isMessageSeen =
+              //   chat.seen === true || chat.lastMessage?.seenBy === true;
+              const isMessageSeen = chat.isGroup
+  ? (chat.unreadCount ?? 0) === 0
+  : chat.seen === true ||
+    chat.lastMessage?.seenBy === true ||
+    (!isLastFromMe && (chat.unreadCount ?? 0) === 0);
               const hasUnread = chat.unreadCount > 0 && !isLastFromMe;
               const time = formatMessageTime(
                 chat.lastMessage?.timestamp || ''
@@ -647,7 +652,8 @@ export default function ChatList({
                         if (isLastFromMe && chat.lastMessage?._id) {
                           markMessageAsSeen(chat.lastMessage._id);
                         }
-                        updateChat(chat.chatId, { unreadCount: 0 } as any);
+                        // updateChat(chat.chatId, { unreadCount: 0 } as any);
+                        updateChat(chat.chatId, { unreadCount: 0, seen: true } as any);
 
                         const targetId = chat.isGroup
                           ? (chat as any).groupId || chat.chatId
