@@ -1,7 +1,7 @@
 // app/chats/_components/MediaModal.tsx
 /* eslint-disable @next/next/no-img-element */
 "use client";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 
 interface MediaModalProps {
   isOpen: boolean;
@@ -11,7 +11,7 @@ interface MediaModalProps {
   onRemoveFile: (index: number) => void;
   caption: string;
   setCaption: (val: string) => void;
-  onSend: (opts: { viewOnce: boolean }) => void; 
+  onSend: (opts: { viewOnce: boolean }) => void;
   isSending?: boolean;
 }
 
@@ -27,22 +27,50 @@ export default function MediaModal({
   isSending = false,
 }: MediaModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [viewOnce, setViewOnce] = useState(false); 
+  const [viewOnce, setViewOnce] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(true);
 
-  // روابط المعاينة
-  const previews = useMemo(
-    () =>
-      files.map((f) => ({
-        url: URL.createObjectURL(f),
+  const maskId = useId();
+
+  // ✅ إدارة روابط المعاينة بدون إعادة إنشائها لكل الملفات عند التعديل
+  const urlMapRef = useRef<Map<File, string>>(new Map());
+
+  const previews = useMemo(() => {
+    const map = urlMapRef.current;
+    const currentSet = new Set(files);
+
+    // إلغاء الروابط للملفات اللي اتشالت بس
+    for (const [f, url] of Array.from(map.entries())) {
+      if (!currentSet.has(f)) {
+        URL.revokeObjectURL(url);
+        map.delete(f);
+      }
+    }
+
+    return files.map((f) => {
+      let url = map.get(f);
+      if (!url) {
+        url = URL.createObjectURL(f);
+        map.set(f, url);
+      }
+      return {
+        url,
         isVideo: f.type.startsWith("video/"),
-      })),
-    [files]
-  );
+      };
+    });
+  }, [files]);
 
+  // إلغاء كل الروابط عند إغلاق/إتلاف المكون
   useEffect(() => {
-    return () => previews.forEach((p) => URL.revokeObjectURL(p.url));
-  }, [previews]);
+    const map = urlMapRef.current;
+    return () => {
+      for (const url of map.values()) URL.revokeObjectURL(url);
+      map.clear();
+    };
+  }, []);
 
   // تثبيت الـ index لو الملفات اتغيّرت
   useEffect(() => {
@@ -54,15 +82,28 @@ export default function MediaModal({
   useEffect(() => {
     if (isOpen) {
       setCurrentIndex(0);
-      setViewOnce(false); 
+      setViewOnce(false);
     }
   }, [isOpen]);
+
+  // إعادة ضبط حالة التشغيل عند تغيير العنصر الحالي
+  useEffect(() => {
+    setIsPlaying(true);
+  }, [currentIndex]);
 
   if (!isOpen) return null;
 
   const total = files.length;
   const prevIndex = total > 1 ? (currentIndex - 1 + total) % total : null;
   const nextIndex = total > 1 ? (currentIndex + 1) % total : null;
+
+  const isCurrentVideo = Boolean(previews[currentIndex]?.isVideo);
+
+  const headerTitle = viewOnce
+    ? "إرسال لمرة واحدة"
+    : isCurrentVideo
+    ? "إرسال فيديو"
+    : "إرسال صورة";
 
   const openPicker = (e?: React.MouseEvent) => {
     e?.preventDefault();
@@ -80,6 +121,28 @@ export default function MediaModal({
     e.target.value = "";
   };
 
+  // تشغيل / إيقاف الفيديو
+  const togglePlayVideo = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (video.paused) {
+      video.play().then(() => setIsPlaying(true)).catch(() => {});
+    } else {
+      video.pause();
+      setIsPlaying(false);
+    }
+  };
+
+  // إيقاف الفيديو قبل الإرسال لتخفيف استهلاك الذاكرة
+  const handleSendClick = () => {
+    try {
+      videoRef.current?.pause();
+    } catch {}
+    onSend({ viewOnce });
+  };
+
   const renderThumb = (idx: number) =>
     previews[idx]?.isVideo ? (
       <video
@@ -87,6 +150,7 @@ export default function MediaModal({
         className="w-full h-full object-cover"
         muted
         playsInline
+        preload="metadata"
       />
     ) : (
       <img
@@ -142,7 +206,7 @@ export default function MediaModal({
                 color: "#000",
               }}
             >
-              {viewOnce ? "إرسال لمرة واحدة" : "إرسال صورة"} 
+              {headerTitle}
             </span>
           </div>
 
@@ -202,7 +266,7 @@ export default function MediaModal({
                 </div>
               )}
 
-              {/* الحالية */}
+              {/* العنصر الحالي */}
               <div
                 className="relative flex items-center justify-center z-10"
                 style={{
@@ -211,17 +275,112 @@ export default function MediaModal({
                   borderRadius: 40,
                   border: "3px solid #B4B4B9",
                   background: "#000",
+                  overflow: "hidden",
                 }}
               >
-                {previews[currentIndex]?.isVideo ? (
-                  <video
-                    key={previews[currentIndex].url}
-                    src={previews[currentIndex].url}
-                    className="w-full h-full object-cover"
-                    style={{ borderRadius: 37 }}
-                    controls
-                    playsInline
-                  />
+                {isCurrentVideo ? (
+                  <>
+                    <video
+                      ref={videoRef}
+                      key={previews[currentIndex].url}
+                      src={previews[currentIndex].url}
+                      className="w-full h-full object-cover"
+                      style={{ borderRadius: 37 }}
+                      autoPlay
+                      muted
+                      playsInline
+                      onPlay={() => setIsPlaying(true)}
+                      onPause={() => setIsPlaying(false)}
+                      onEnded={() => setIsPlaying(false)}
+                      onClick={togglePlayVideo}
+                    />
+
+                    {/* زر أحمر في المنتصف: الخطين || شفافين (SVG Mask) */}
+                    <button
+                      type="button"
+                      onClick={togglePlayVideo}
+                      title={isPlaying ? "إيقاف مؤقت" : "تشغيل"}
+                      className="absolute z-30 flex items-center justify-center transition-all hover:scale-105 active:scale-95"
+                      style={{
+                        width: 58,
+                        height: 58,
+                        background: "transparent",
+                        border: "none",
+                        padding: 0,
+                        cursor: "pointer",
+                        top: "50%",
+                        left: "50%",
+                        transform: "translate(-50%, -50%)",
+                      }}
+                    >
+                      {isPlaying ? (
+                        // || شفافين بحيث الفيديو يبان من خلالهم
+                        <svg
+                          width="100%"
+                          height="100%"
+                          viewBox="0 0 60 60"
+                          style={{ display: "block" }}
+                        >
+                          <defs>
+                            <mask id={maskId}>
+                              <rect width="60" height="60" fill="white" />
+                              <rect
+                                x="21.5"
+                                y="18"
+                                width="6"
+                                height="24"
+                                rx="3"
+                                fill="black"
+                              />
+                              <rect
+                                x="32.5"
+                                y="18"
+                                width="6"
+                                height="24"
+                                rx="3"
+                                fill="black"
+                              />
+                            </mask>
+                          </defs>
+                          <circle
+                            cx="30"
+                            cy="30"
+                            r="30"
+                            fill="#D72229"
+                            mask={`url(#${maskId})`}
+                          />
+                        </svg>
+                      ) : (
+                        // زر التشغيل ▶ عند الإيقاف
+                        <svg
+                          width="100%"
+                          height="100%"
+                          viewBox="0 0 60 60"
+                          style={{ display: "block" }}
+                        >
+                          <defs>
+                            <mask id={`${maskId}-play`}>
+                              <rect width="60" height="60" fill="white" />
+                              <path
+                                d="M24 18L42 30L24 42V18Z"
+                                fill="black"
+                                stroke="black"
+                                strokeWidth="2"
+                                strokeLinejoin="round"
+                              />
+                            </mask>
+                          </defs>
+                          <circle
+                            cx="30"
+                            cy="30"
+                            r="30"
+                            fill="#D72229"
+                            mask={`url(#${maskId}-play)`}
+                          />
+                        </svg>
+                      )}
+                    </button>
+                  </>
                 ) : (
                   <img
                     src={previews[currentIndex]?.url}
@@ -231,30 +390,9 @@ export default function MediaModal({
                   />
                 )}
 
-                {/* أزرار فوق الصورة */}
-                <div className="absolute top-3 inset-x-0 flex items-center justify-center gap-[5px] z-20 px-3 pointer-events-none">
-                  <button
-                    type="button"
-                    onClick={() => onRemoveFile(currentIndex)}
-                    className="pointer-events-auto flex items-center justify-center transition-all hover:scale-105 active:scale-95 shadow-md"
-                    style={{
-                      width: 61,
-                      height: 60,
-                      background: "#F3F5FF80",
-                      backdropFilter: "blur(4px)",
-                      border: "2px solid #F3F5FF40",
-                      borderRadius: "50%",
-                    }}
-                    title="حذف"
-                  >
-                    <img
-                      src="/imgs/deleteImg.svg"
-                      alt="حذف"
-                      style={{ width: 20, height: 21 }}
-                    />
-                  </button>
-
-                  {/* ✅ 4: زرار عرض مرة واحدة (toggle) */}
+                {/* أزرار فوق الصورة / الفيديو */}
+                <div className="absolute top-3 inset-x-0 flex items-center justify-center gap-[6px] z-20 px-3 pointer-events-none">
+                  {/* عرض لمرة واحدة */}
                   <button
                     type="button"
                     onClick={(e) => {
@@ -265,9 +403,10 @@ export default function MediaModal({
                     aria-pressed={viewOnce}
                     className="pointer-events-auto flex items-center justify-center shadow-md transition-all hover:scale-105 active:scale-95"
                     style={{
-                      width: 60,
-                      height: 61,
+                      width: 52,
+                      height: 52,
                       background: viewOnce ? "#D72229" : "#F3F5FF80",
+                      backdropFilter: "blur(4px)",
                       border: viewOnce
                         ? "2px solid #D72229"
                         : "2px solid #F3F5FF40",
@@ -282,6 +421,31 @@ export default function MediaModal({
                         height: 20,
                         filter: viewOnce ? "brightness(0) invert(1)" : "none",
                       }}
+                    />
+                  </button>
+
+                  {/* حذف */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRemoveFile(currentIndex);
+                    }}
+                    className="pointer-events-auto flex items-center justify-center transition-all hover:scale-105 active:scale-95 shadow-md"
+                    style={{
+                      width: 52,
+                      height: 52,
+                      background: "#F3F5FF80",
+                      backdropFilter: "blur(4px)",
+                      border: "2px solid #F3F5FF40",
+                      borderRadius: "50%",
+                    }}
+                    title="حذف"
+                  >
+                    <img
+                      src="/imgs/deleteImg.svg"
+                      alt="حذف"
+                      style={{ width: 18, height: 19 }}
                     />
                   </button>
                 </div>
@@ -324,6 +488,7 @@ export default function MediaModal({
         {/* الفوتر */}
         <div className="px-6 pb-5 pt-2 flex justify-center">
           <div
+            dir="rtl"
             className="flex items-center justify-between relative overflow-hidden"
             style={{
               width: 528,
@@ -334,7 +499,7 @@ export default function MediaModal({
           >
             <button
               type="button"
-              onClick={() => onSend({ viewOnce })} 
+              onClick={handleSendClick}
               disabled={total === 0 || isSending}
               className="flex items-center justify-center shrink-0 transition-all hover:scale-105 active:scale-95 disabled:opacity-50"
               style={{

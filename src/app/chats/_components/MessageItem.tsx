@@ -9,7 +9,9 @@ import VoicePlayer from "./VoicePlayer";
 import { MessageMenu } from "./MessageMenu";
 import "../css/custom.css";
 import wsService from "@/lib/websocketService";
+// import LocationBubble, { getLocation } from "./LocationBubble";
 import LocationBubble, { getLocation } from "./LocationBubble";
+import VideoBubble from "./VideoBubble";
 
 // ================= دوال مساعدة للملفات =================
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "https://bo-chat.space";
@@ -243,6 +245,19 @@ export const MessageItem = ({
   (Array.isArray((m as any).seenBy) && (m as any).seenBy.length > 0);
   const isThird = (index + 1) % 2 === 0;
   const mediaUrl = useMediaUrl(m.media ?? (m as any).fileData);
+
+  const videoUrls = useMemo(() => {
+  const media = m.media ?? (m as any).fileData;
+  if (m.type !== 'video' || !Array.isArray(media) || media.length < 2) return [];
+  return media.map((x: any) => resolveMediaItem(x)).filter(Boolean) as string[];
+}, [m.media, m.type]);
+
+const videoPosters = useMemo(() => {
+  const files = (m as any).files;
+  if (!Array.isArray(files)) return [];
+  return files.map((f: any) => (f?.thumbnail ? resolveMediaItem(f.thumbnail) : undefined));
+}, [(m as any).files]);
+
   const groupUrls = useGroupUrls(groupMessages);
   // const firstUrl = m.type === 'text' || !m.type ? extractFirstUrl(m.message) : null;
   // const linkPreview = useLinkPreview(firstUrl);
@@ -937,19 +952,149 @@ const renderFileMessage = () => {
   };
 
   // ================= عرض الفيديو =================
+// const renderVideoMessage = () => {
+//   if (!mediaUrl) return null;
+
+//   return (
+//     <div className={rowClass} style={rowStyle}>
+//       <div
+//         style={{ position: "relative", display: "inline-block" }}
+//         onDoubleClick={() => handleLike()}
+//       >
+//         <div
+//           className={`overflow-hidden rounded-[18px] ${
+//             mine ? "bg-[#D72229]" : "bg-[#F3F5FF]"
+//           } ${isThird ? (mine ? "message-mine" : "message-other") : ""}`}
+//           style={{ width: 200, height: 160 }}
+//         >
+//           <video
+//             src={mediaUrl}
+//             controls
+//             controlsList="nodownload noremoteplayback"
+//             disablePictureInPicture
+//             style={{
+//               width: "100%",
+//               height: "100%",
+//               objectFit: "cover",
+//               display: "block",
+//               opacity: typeof m.uploadProgress === "number" ? 0.6 : 1,
+//             }}
+//           />
+//         </div>
+
+//         {renderTail(mine ? '#D72229' : '#F3F5FF')}
+
+//         {typeof m.uploadProgress === "number" && (
+//           <div
+//             style={{
+//               position: "absolute",
+//               top: "50%",
+//               left: "50%",
+//               transform: "translate(-50%, -50%)",
+//             }}
+//           >
+//             <ProgressCircle value={m.uploadProgress} />
+//           </div>
+//         )}
+
+//         {renderLikeIcon(" brightness(90%) contrast(95%)")}
+//       </div>
+//     </div>
+//   );
+// };
+
 const renderVideoMessage = () => {
   if (!mediaUrl) return null;
 
+  // ===== أكتر من فيديو =====
+  if (videoUrls.length > 1) {
+    const MAX_VISIBLE = 4;
+    const visible = videoUrls.slice(0, MAX_VISIBLE);
+    const extra = videoUrls.length - visible.length;
+    const bg = mine ? '#D72229' : '#F3F5FF';
+    const uploading = typeof m.uploadProgress === 'number';
+
+    return (
+      <div className={rowClass} style={rowStyle}>
+        <div style={{ position: 'relative', display: 'inline-block' }} onDoubleClick={() => handleLike()}>
+          <div
+            className={`${isThird ? (mine ? 'message-mine' : 'message-other') : ''} ${m._sendFailed ? 'opacity-60' : ''}`}
+            style={{
+              width: 280,
+              padding: 8,
+              borderRadius: 25,
+              background: bg,
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: 6,
+            }}
+          >
+            {visible.map((url, i) => (
+              <div
+                key={url + i}
+                style={{ position: 'relative', height: 150, borderRadius: 18, overflow: 'hidden', background: '#000' }}
+              >
+                <video
+                  src={url}
+                  poster={videoPosters[i] || undefined}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  controlsList="nodownload noremoteplayback"
+                  disablePictureInPicture
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    display: 'block',
+                    opacity: uploading ? 0.6 : 1,
+                  }}
+                />
+                {/* <VideoBubble
+  src={url}
+  poster={videoPosters[i] || undefined}
+  radius={18}
+  buttonSize={36}
+  style={{
+    width: '100%',
+    height: '100%',
+    opacity: uploading ? 0.6 : 1,
+  }}
+/> */}
+                {i === visible.length - 1 && extra > 0 && (
+                  <div
+                    className="absolute inset-0 flex items-center justify-center text-white font-bold text-[20px] pointer-events-none"
+                    style={{ background: 'rgba(0,0,0,0.5)' }}
+                  >
+                    +{extra}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {renderTail(bg)}
+
+          {uploading && (
+            <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }}>
+              <ProgressCircle value={m.uploadProgress as number} />
+            </div>
+          )}
+
+          {renderLikeIcon()}
+        </div>
+      </div>
+    );
+  }
+
+  // ===== فيديو واحد (زي ما كان) =====
   return (
     <div className={rowClass} style={rowStyle}>
-      <div
-        style={{ position: "relative", display: "inline-block" }}
-        onDoubleClick={() => handleLike()}
-      >
+      <div style={{ position: 'relative', display: 'inline-block' }} onDoubleClick={() => handleLike()}>
         <div
-          className={`overflow-hidden rounded-[18px] ${
-            mine ? "bg-[#D72229]" : "bg-[#F3F5FF]"
-          } ${isThird ? (mine ? "message-mine" : "message-other") : ""}`}
+          className={`overflow-hidden rounded-[18px] ${mine ? 'bg-[#D72229]' : 'bg-[#F3F5FF]'} ${
+            isThird ? (mine ? 'message-mine' : 'message-other') : ''
+          }`}
           style={{ width: 200, height: 160 }}
         >
           <video
@@ -958,31 +1103,24 @@ const renderVideoMessage = () => {
             controlsList="nodownload noremoteplayback"
             disablePictureInPicture
             style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              display: "block",
-              opacity: typeof m.uploadProgress === "number" ? 0.6 : 1,
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              display: 'block',
+              opacity: typeof m.uploadProgress === 'number' ? 0.6 : 1,
             }}
           />
         </div>
 
         {renderTail(mine ? '#D72229' : '#F3F5FF')}
 
-        {typeof m.uploadProgress === "number" && (
-          <div
-            style={{
-              position: "absolute",
-              top: "50%",
-              left: "50%",
-              transform: "translate(-50%, -50%)",
-            }}
-          >
+        {typeof m.uploadProgress === 'number' && (
+          <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }}>
             <ProgressCircle value={m.uploadProgress} />
           </div>
         )}
 
-        {renderLikeIcon(" brightness(90%) contrast(95%)")}
+        {renderLikeIcon(' brightness(90%) contrast(95%)')}
       </div>
     </div>
   );

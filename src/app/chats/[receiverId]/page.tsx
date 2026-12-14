@@ -2482,8 +2482,85 @@ const ok = await uploadMedia({
       if (!opts?.viewOnce) toast.success(`تم إرسال الملف: ${file.name}`);
     } else toast.error(`فشل إرسال الملف: ${file.name}`);
   }, [uploadMedia]);
-    // ================= Document Modal Handlers =================
-// ================= Document Modal Handlers =================
+  
+ // ================= Send multiple videos in ONE message =================
+const sendVideos = useCallback(async (files: File[], caption: string = '') => {
+  const effMy = myIdRef.current;
+  const effRec = receiverIdRef.current;
+  if (!effMy || !effRec || files.length === 0) return false;
+
+  const tempId = `tmp-vid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const tempMsg = {
+    _id: tempId,
+    sender: effMy,
+    receiver: effRec,
+    timestamp: new Date().toISOString(),
+    type: 'video',
+    message: caption,
+    media: files, // Files → MessageItem بيعمل لهم blob preview
+    files: files.map((f) => ({
+      fileName: f.name,
+      fileSize: f.size,
+      mimetype: f.type,
+      type: 'video',
+    })),
+    fileName: files[0].name,
+    fileSize: files[0].size,
+    uploadProgress: 50,
+    _optimistic: true,
+  } as any as Message;
+
+  setMessages((prev) => [...prev, tempMsg]);
+
+  try {
+    // const fileData = await Promise.all(
+    //   files.map(async (f) => ({
+    //     fileContent: await fileToDataUrl(f),
+    //     fileName: f.name,
+    //     mimetype: f.type || 'video/mp4',
+    //   }))
+    // );
+    // بعد ما تعملي setMessages بالرسالة المؤقتة (uploadProgress: 10)
+const fileData = await Promise.all(
+  files.map(async (f) => ({
+    fileContent: await fileToDataUrl(f),
+    fileName: f.name,
+    mimetype: f.type || 'video/mp4',
+  }))
+);
+
+// خلصنا التحويل، دلوقتي الإرسال والانتظار
+setMessages((prev) =>
+  prev.map((m) => (m._id === tempId ? ({ ...m, uploadProgress: 60 } as any) : m))
+);
+
+    const payload: any = { fileData, type: 'video', ...(caption ? { message: caption } : {}) };
+    const res: any = isGroupRef.current
+      ? await request('group.sendMedia', { groupId: effRec, ...payload }, {}, 180000)
+      : await request('chat.sendMedia', { receiver: effRec, ...payload }, {}, 180000);
+
+    const saved = res?.message;
+    if (!saved?._id) throw new Error('no id');
+    sentMessageIdsRef.current.add(saved._id);
+
+    setMessages((prev) =>
+      prev.map((m) =>
+        m._id === tempId
+          ? ({ ...saved, uploadProgress: undefined, _optimistic: false, _sendFailed: false } as any)
+          : m
+      )
+    );
+    return true;
+  } catch (e: any) {
+    console.error('videos send failed', e);
+    setMessages((prev) =>
+      prev.map((m) => (m._id === tempId ? { ...m, _sendFailed: true, uploadProgress: undefined } : m))
+    );
+    toast.error(sendErrorText(e));
+    return false;
+  }
+}, [request]);
+  // ================= Document Modal Handlers =================
   const handleOpenDocModal = () => {
     setDocFiles([]); // تصفير الملفات القديمة
     setDocCaption(""); // تصفير الوصف القديم
@@ -2587,36 +2664,48 @@ const handleRemoveMedia = (index: number) => {
 //   }
 // };
 
+ 
+
 const handleSendMedia = async ({ viewOnce }: { viewOnce: boolean }) => {
   if (mediaFiles.length === 0) return;
   setIsSendingMedia(true);
 
+  const cap = mediaCaption.trim();
+  let captionSent = false;
+
   try {
-    for (const file of mediaFiles) {
-      if (file.type.startsWith("image/")) {
-        await sendImageFile(file, { viewOnce });
-      } else {
-        await sendFile(file, "", { viewOnce });
-      }
+    const images = mediaFiles.filter((f) => f.type.startsWith('image/'));
+    const videos = mediaFiles.filter((f) => f.type.startsWith('video/'));
+    const others = mediaFiles.filter(
+      (f) => !f.type.startsWith('image/') && !f.type.startsWith('video/')
+    );
+
+    for (const file of images) await sendImageFile(file, { viewOnce });
+
+    // أكتر من فيديو (ومش view-once) → رسالة واحدة
+     if (videos.length > 1 && !viewOnce && !isGroupRef.current) {
+      await sendVideos(videos, cap);
+      captionSent = true; // الوصف راح مع الرسالة
+    } else {
+      for (const file of videos) await sendFile(file, '', { viewOnce });
     }
 
-    // الوصف يتبعت نص منفصل، ومش مع view-once عشان مايفضلش ظاهر
-    const cap = mediaCaption.trim();
-    if (cap && !viewOnce && receiverIdRef.current) {
+    for (const file of others) await sendFile(file, '', { viewOnce });
+
+    if (cap && !viewOnce && !captionSent && receiverIdRef.current) {
       try {
         await sendText(receiverIdRef.current, cap);
       } catch (e) {
-        console.warn("caption send failed", e);
+        console.warn('caption send failed', e);
       }
     }
   } finally {
     setIsSendingMedia(false);
     setShowMediaModal(false);
     setMediaFiles([]);
-    setMediaCaption("");
+    setMediaCaption('');
   }
 };
-
   // ================= Handle multiple media selection =================
   const handleSelectMedia = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
