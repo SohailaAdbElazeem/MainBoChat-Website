@@ -26,6 +26,8 @@ import { Search } from 'lucide-react';
 import DocumentModal from '../_components/DocumentModal';
 import MediaModal from '../_components/MediaModal';
 
+const BLOCKED_STORAGE_KEY = 'blocked_users_v1';
+
 // ================= Wrappers لأن react-hot-toast مفيهاش .info/.warning =================
 const toastInfo = (msg: string, opts?: any) => toast(msg, opts);
 const toastWarning = (msg: string, opts?: any) => toast(msg, { icon: '⚠️', ...opts });
@@ -1115,28 +1117,70 @@ const handleBlockMember = useCallback((member: any) => {
   };
 
   // ================= جلب المستخدمين المحظورين =================
+  // const fetchBlockedUsers = useCallback(async () => {
+  //   if (!token) return;
+  //   try {
+  //     const response = await fetch(`${API_BASE}/block`, {
+  //       headers: {
+  //         Authorization: `Bearer ${token}`,
+  //         'Content-Type': 'application/json',
+  //       },
+  //     });
+  //     if (!response.ok) return;
+  //     const data = await response.json();
+  // const fetchBlockedUsers = useCallback(async () => {
+  // if (!token) return;
+  // try {
+  //   const response = await fetch(`${API_BASE}/block`, {
+  //     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+  //   });
+  //   console.log('block status:', response.status);
+  //   const data = await response.json();
+  //   console.log('block data:', data);
+  //      let blockedIds: string[] = [];
+  //     if (data.success && data.response && Array.isArray(data.response)) {
+  //       blockedIds = data.response.map((user: any) => user._id || user.id || user);
+  //     } else if (Array.isArray(data)) {
+  //       blockedIds = data.map((user: any) => user._id || user.id || user);
+  //     }
+  //     setBlockedUsers(blockedIds);
+  //   } catch (error) {
+  //     console.error('Error fetching blocked users:', error);
+  //   }
+  // }, [token]);
+
+  // useEffect(() => {
+  //   if (token) {
+  //     fetchBlockedUsers();
+  //   }
+  // }, [token, fetchBlockedUsers]);
+ 
+  // const isUserBlocked = useCallback((chatId: string) => {
+  //   return blockedUsers.includes(chatId);
+  // }, [blockedUsers]);
+
+
+    // ================= جلب المستخدمين المحظورين (Socket + localStorage) =================
   const fetchBlockedUsers = useCallback(async () => {
     if (!token) return;
     try {
-      const response = await fetch(`${API_BASE}/block`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-      });
-      if (!response.ok) return;
-      const data = await response.json();
-      let blockedIds: string[] = [];
-      if (data.success && data.response && Array.isArray(data.response)) {
-        blockedIds = data.response.map((user: any) => user._id || user.id || user);
-      } else if (Array.isArray(data)) {
-        blockedIds = data.map((user: any) => user._id || user.id || user);
-      }
-      setBlockedUsers(blockedIds);
-    } catch (error) {
-      console.error('Error fetching blocked users:', error);
+      const raw = localStorage.getItem(BLOCKED_STORAGE_KEY);
+      const cached: string[] = raw ? JSON.parse(raw) : [];
+      setBlockedUsers(cached);
+    } catch {
+      setBlockedUsers([]);
     }
   }, [token]);
+
+  // ✅ helper لحفظ الليستة محلياً
+  const persistBlockedUsers = useCallback((ids: string[]) => {
+    setBlockedUsers(ids);
+    try {
+      localStorage.setItem(BLOCKED_STORAGE_KEY, JSON.stringify(ids));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
 
   useEffect(() => {
     if (token) {
@@ -1660,6 +1704,7 @@ const effIsGroup = chatKind === 'group';
   const tempMsg: Message = {
     _id: tempId,
     message: cleanText,
+      // message: opts?.viewOnce ? '' : caption,   // كان caption || file.name
     text: cleanText,
     sender: effMy,
     ...(effIsGroup ? { groupId: effTarget } : { receiver: effTarget }),
@@ -2321,8 +2366,9 @@ const handleSendLocation = useCallback(async (lat: number, lng: number) => {
     async (opts: {
       file: Blob; fileName: string; mimetype: string; type: string;
       tempMsg: Message; waveData?: number[]; viewOnce?: boolean;
+       caption?: string;  
     }) => {
-      const { file, fileName, mimetype, type, tempMsg, waveData, viewOnce } = opts;
+      const { file, fileName, mimetype, type, tempMsg, waveData, viewOnce ,caption} = opts;
       const effRec = receiverIdRef.current;
       if (!effRec) return false;
 
@@ -2336,16 +2382,24 @@ const handleSendLocation = useCallback(async (lat: number, lng: number) => {
 
       try {
         const fileData = { fileContent: await fileToDataUrl(file), fileName, mimetype };
+          console.log('sendMedia payload caption:', caption);   
+          console.log('sendMedia payload:', {
+            type,
+            hasCaption: !!caption,
+            message: caption,
+          });
         const res: any = isGroupRef.current
-          ? await request('group.sendMedia', { groupId: effRec, fileData: [fileData], type, ...(waveData ? { waveData } : {}) }, {}, 120000)
+          ? await request('group.sendMedia', { groupId: effRec, fileData: [fileData], type, ...(waveData ? { waveData } : {}) , ...(caption ? { message: caption } : {}), }, {}, 120000)
           : await request('chat.sendMedia', {
               receiver: effRec,
               fileData: [fileData],
               type,
               ...(waveData ? { waveData } : {}),
               ...(viewOnce ? { viewOnce: true } : {}),
+               ...(caption ? { message: caption } : {}), 
             }, {}, 120000);
         const saved = res?.message;
+        // console.log('saved media message:', saved);
         if (!saved?._id) throw new Error('no id');
         sentMessageIdsRef.current.add(saved._id);
         setMessages((prev) =>
@@ -2353,7 +2407,8 @@ const handleSendLocation = useCallback(async (lat: number, lng: number) => {
             m._id === tempMsg._id
               ? ({
                   ...saved,
-                  ...(viewOnce ? { viewOnce: true } : {}), // احتياطي لو السيرفر مرجعش الحقل
+                   ...(caption && !saved.message ? { message: caption } : {}), 
+                  ...(viewOnce ? { viewOnce: true } : {}),
                   uploadProgress: undefined,
                   _optimistic: false,
                   _sendFailed: false,
@@ -2404,39 +2459,78 @@ const handleSendLocation = useCallback(async (lat: number, lng: number) => {
   
 
   //  const sendImageFile = useCallback(async (file: File) => {
-     const sendImageFile = useCallback(async (file: File, opts?: { viewOnce?: boolean }) => {
-    const effMy = myIdRef.current;
-    const effRec = receiverIdRef.current;
-    if (!effMy || !effRec) return;
+//      const sendImageFile = useCallback(async (file: File, opts?: { viewOnce?: boolean ; caption?: string }) => {
+//     const effMy = myIdRef.current;
+//     const effRec = receiverIdRef.current;
+//     if (!effMy || !effRec) return;
 
-    const tempMsg: Message = {
-      _id: `tmp-img-${Date.now()}-${Math.random()}`,
-      sender: effMy,
-      receiver: effRec,
-      timestamp: new Date().toISOString(),
-      type: "image",
-      media: file,
-      viewOnce: !!opts?.viewOnce,
-      _optimistic: true,
-    } as any;
+//     const tempMsg: Message = {
+//       _id: `tmp-img-${Date.now()}-${Math.random()}`,
+//       sender: effMy,
+//       receiver: effRec,
+//       timestamp: new Date().toISOString(),
+//       type: "image",
+//       // message: opts?.caption || '',   
+//         message: opts?.viewOnce ? '' : caption,   // كان caption || file.name       
+//       media: file,
+//       viewOnce: !!opts?.viewOnce,
+//       _optimistic: true,
+//     } as any;
 
-     const prepared = file.name.startsWith('sticker-')
-  ? { blob: file as Blob, mimetype: file.type, fileName: file.name }  // الستيكر PNG شفاف، منضغطوش
-  : await compressImage(file);
+//      const prepared = file.name.startsWith('sticker-')
+//   ? { blob: file as Blob, mimetype: file.type, fileName: file.name }  // الستيكر PNG شفاف، منضغطوش
+//   : await compressImage(file);
 
-const ok = await uploadMedia({
-  file: prepared.blob,
-  fileName: prepared.fileName,
-  mimetype: prepared.mimetype,
-  type: 'image',
-  tempMsg,
-  viewOnce: opts?.viewOnce,
-});
-    if (ok) {
-      setPendingImages((prev) => prev.filter((i) => i.file.name !== file.name || i.file.size !== file.size));
-    }
-  }, [uploadMedia]);
+// const ok = await uploadMedia({
+//   file: prepared.blob,
+//   fileName: prepared.fileName,
+//   mimetype: prepared.mimetype,
+//   type: 'image',
+//   tempMsg,
+//   viewOnce: opts?.viewOnce,
+//    caption: opts?.caption,
+// });
+//     if (ok) {
+//       setPendingImages((prev) => prev.filter((i) => i.file.name !== file.name || i.file.size !== file.size));
+//     }
+//   }, [uploadMedia]);
 
+const sendImageFile = useCallback(async (file: File, opts?: { viewOnce?: boolean; caption?: string }) => {
+  const effMy = myIdRef.current;
+  const effRec = receiverIdRef.current;
+  if (!effMy || !effRec) return;
+
+  const caption = opts?.caption?.trim() || '';   // ← عرّفي المتغير هنا
+
+  const tempMsg: Message = {
+    _id: `tmp-img-${Date.now()}-${Math.random()}`,
+    sender: effMy,
+    receiver: effRec,
+    timestamp: new Date().toISOString(),
+    type: "image",
+    message: caption,
+    media: file,
+    viewOnce: !!opts?.viewOnce,
+    _optimistic: true,
+  } as any;
+
+  const prepared = file.name.startsWith('sticker-')
+    ? { blob: file as Blob, mimetype: file.type, fileName: file.name }
+    : await compressImage(file);
+
+  const ok = await uploadMedia({
+    file: prepared.blob,
+    fileName: prepared.fileName,
+    mimetype: prepared.mimetype,
+    type: 'image',
+    tempMsg,
+    viewOnce: opts?.viewOnce,
+    caption: opts?.viewOnce ? undefined : caption,
+  });
+  if (ok) {
+    setPendingImages((prev) => prev.filter((i) => i.file.name !== file.name || i.file.size !== file.size));
+  }
+}, [uploadMedia]);
   
 
     // ================= Send File =================
@@ -2465,7 +2559,9 @@ const ok = await uploadMedia({
       type: fileType,
       // message: caption || file.name,
       // viewOnce: !!opts?.viewOnce,
-            message: opts?.viewOnce ? '' : (caption || file.name),
+            // message: opts?.viewOnce ? '' : (caption || file.name),
+              message: opts?.viewOnce ? '' : caption,   // كان caption || file.name
+
       viewOnce: !!opts?.viewOnce,
       media: file,
       fileName: file.name,
@@ -2632,79 +2728,129 @@ const handleRemoveMedia = (index: number) => {
   setMediaFiles((prev) => prev.filter((_, i) => i !== index));
 };
 
-// const handleSendMedia = async () => {
+ 
+
+// const handleSendMedia = async ({ viewOnce }: { viewOnce: boolean }) => {
 //   if (mediaFiles.length === 0) return;
 //   setIsSendingMedia(true);
 
+//   let pendingCaption = viewOnce ? '' : mediaCaption.trim();
+//   const takeCaption = () => {           // أول عنصر ياخده والباقي لأ
+//     const c = pendingCaption;
+//     pendingCaption = '';
+//     return c;
+//   };
+
 //   try {
-//     for (const file of mediaFiles) {
-//       if (file.type.startsWith("image/")) {
-//         await sendImageFile(file);
-//       } else {
-//         // الفيديو بيتبعت بنفس دالة الملفات (type: file)
-//         await sendFile(file, "");
-//       }
+//     const images = mediaFiles.filter((f) => f.type.startsWith('image/'));
+//     const videos = mediaFiles.filter((f) => f.type.startsWith('video/'));
+//     const others = mediaFiles.filter(
+//       (f) => !f.type.startsWith('image/') && !f.type.startsWith('video/')
+//     );
+
+//     for (const file of images) {
+//       await sendImageFile(file, { viewOnce, caption: takeCaption() });
 //     }
 
-//     // الوصف: يتبعت كرسالة نصية لو اتكتب
-//     const cap = mediaCaption.trim();
-//      if (cap && receiverIdRef.current) {
-//       try {
-       
-//                 await sendText(receiverIdRef.current, cap);
-//       } catch (e) {
-//         console.warn("caption send failed", e);
-//       }
+//     if (videos.length > 1 && !viewOnce && !isGroupRef.current) {
+//       await sendVideos(videos, takeCaption());
+//     } else {
+//       for (const file of videos) await sendFile(file, takeCaption(), { viewOnce });
 //     }
+
+//     for (const file of others) await sendFile(file, takeCaption(), { viewOnce });
 //   } finally {
 //     setIsSendingMedia(false);
 //     setShowMediaModal(false);
 //     setMediaFiles([]);
-//     setMediaCaption("");
+//     setMediaCaption('');
 //   }
 // };
+// const handleSendMedia = ({ viewOnce }: { viewOnce: boolean }) => {
+//   if (mediaFiles.length === 0) return;
 
- 
+//   // خدي نسخة من الملفات والوصف، وبعدين اقفلي المودال فورًا
+//   const files = [...mediaFiles];
+//   let pendingCaption = viewOnce ? '' : mediaCaption.trim();
+//   const takeCaption = () => {
+//     const c = pendingCaption;
+//     pendingCaption = '';
+//     return c;
+//   };
 
-const handleSendMedia = async ({ viewOnce }: { viewOnce: boolean }) => {
+//   setShowMediaModal(false);
+//   setMediaFiles([]);
+//   setMediaCaption('');
+
+//   // الرفع بيكمل في الخلفية، والرسايل بتظهر في الشات مع دايرة التحميل
+//   (async () => {
+//     const images = files.filter((f) => f.type.startsWith('image/'));
+//     const videos = files.filter((f) => f.type.startsWith('video/'));
+//     const others = files.filter(
+//       (f) => !f.type.startsWith('image/') && !f.type.startsWith('video/')
+//     );
+
+//     for (const file of images) {
+//       await sendImageFile(file, { viewOnce, caption: takeCaption() });
+//     }
+
+//     // أكتر من فيديو → رسالة واحدة (جروب أو خاص)
+//     if (videos.length > 1 && !viewOnce) {
+//       await sendVideos(videos, takeCaption());
+//     } else {
+//       for (const file of videos) await sendFile(file, takeCaption(), { viewOnce });
+//     }
+
+//     for (const file of others) await sendFile(file, takeCaption(), { viewOnce });
+//   })();
+// };
+
+const handleSendMedia = ({ viewOnceIndexes }: { viewOnceIndexes: number[] }) => {
   if (mediaFiles.length === 0) return;
-  setIsSendingMedia(true);
 
-  const cap = mediaCaption.trim();
-  let captionSent = false;
+  const files = [...mediaFiles];
+  const viewOnceFiles = new Set(viewOnceIndexes.map((i) => files[i]));
+  let pendingCaption = mediaCaption.trim();
+  const takeCaption = () => {
+    const c = pendingCaption;
+    pendingCaption = '';
+    return c;
+  };
 
-  try {
-    const images = mediaFiles.filter((f) => f.type.startsWith('image/'));
-    const videos = mediaFiles.filter((f) => f.type.startsWith('video/'));
-    const others = mediaFiles.filter(
+  setShowMediaModal(false);
+  setMediaFiles([]);
+  setMediaCaption('');
+
+  (async () => {
+    const normal = files.filter((f) => !viewOnceFiles.has(f));
+    const once = files.filter((f) => viewOnceFiles.has(f));
+
+    const normalImages = normal.filter((f) => f.type.startsWith('image/'));
+    const normalVideos = normal.filter((f) => f.type.startsWith('video/'));
+    const normalOthers = normal.filter(
       (f) => !f.type.startsWith('image/') && !f.type.startsWith('video/')
     );
 
-    for (const file of images) await sendImageFile(file, { viewOnce });
-
-    // أكتر من فيديو (ومش view-once) → رسالة واحدة
-     if (videos.length > 1 && !viewOnce && !isGroupRef.current) {
-      await sendVideos(videos, cap);
-      captionSent = true; // الوصف راح مع الرسالة
-    } else {
-      for (const file of videos) await sendFile(file, '', { viewOnce });
+    // الملفات العادية
+    for (const file of normalImages) {
+      await sendImageFile(file, { viewOnce: false, caption: takeCaption() });
     }
+    if (normalVideos.length > 1) {
+      await sendVideos(normalVideos, takeCaption());
+    } else {
+      for (const file of normalVideos) await sendFile(file, takeCaption());
+    }
+    for (const file of normalOthers) await sendFile(file, takeCaption());
 
-    for (const file of others) await sendFile(file, '', { viewOnce });
-
-    if (cap && !viewOnce && !captionSent && receiverIdRef.current) {
-      try {
-        await sendText(receiverIdRef.current, cap);
-      } catch (e) {
-        console.warn('caption send failed', e);
+    // ملفات "مرة واحدة": كل واحد رسالة لوحده وبدون كابشن
+    for (const file of once) {
+      if (file.type.startsWith('image/')) {
+        await sendImageFile(file, { viewOnce: true });
+      } else {
+        await sendFile(file, '', { viewOnce: true });
       }
     }
-  } finally {
-    setIsSendingMedia(false);
-    setShowMediaModal(false);
-    setMediaFiles([]);
-    setMediaCaption('');
-  }
+  })();
 };
   // ================= Handle multiple media selection =================
   const handleSelectMedia = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2790,9 +2936,51 @@ const handleReport = useCallback(() => {
 }, []);
  
 
+// const handleConfirmBlock = useCallback(async () => {
+//   if (!blockTarget) return;
+
+//   setIsBlocking(true);
+//   const targetId = blockTarget.id;
+//   const isBlocked = blockedUsers.includes(targetId);
+
+//   try {
+//     await request(isBlocked ? 'chat.unblockUser' : 'chat.blockUser', { blockedId: targetId });
+// const handleConfirmBlock = useCallback(async () => {
+//   if (!blockTarget) return;
+//   setIsBlocking(true);
+//   const targetId = blockTarget.id;
+//   const isBlocked = blockedUsers.includes(targetId);
+
+//   try {
+//     await request(isBlocked ? 'chat.unblockUser' : 'chat.blockUser', { blockedId: targetId });
+
+//     if (isBlocked) {
+//       setBlockedUsers((prev) => prev.filter((id) => id !== targetId));
+//       if (targetId === receiverId) {
+//         setIBlockedHim(false);
+//         localStorage.removeItem(`blocked_${targetId}`);
+//       }
+//     } else {
+//       setBlockedUsers((prev) => [...prev, targetId]);
+//       if (targetId === receiverId) {
+//         setIBlockedHim(true);
+//         localStorage.setItem(`blocked_${targetId}`, 'true');
+//       }
+//     }
+
+//     setBlockSuccessAction(isBlocked ? 'unblock' : 'block');
+//     setShowBlockSuccess(true);
+//   } catch (e: any) {
+//     toast.error(`فشل ${isBlocked ? 'رفع الحظر' : 'الحظر'}${e?.message ? `: ${e.message}` : ''}`);
+//   } finally {
+//     setIsBlocking(false);
+//     setBlockConfirmVisible(false);
+//     setBlockTarget(null);
+//   }
+// }, [blockTarget, blockedUsers, receiverId, request]);
+
 const handleConfirmBlock = useCallback(async () => {
   if (!blockTarget) return;
-
   setIsBlocking(true);
   const targetId = blockTarget.id;
   const isBlocked = blockedUsers.includes(targetId);
@@ -2801,13 +2989,15 @@ const handleConfirmBlock = useCallback(async () => {
     await request(isBlocked ? 'chat.unblockUser' : 'chat.blockUser', { blockedId: targetId });
 
     if (isBlocked) {
-      setBlockedUsers((prev) => prev.filter((id) => id !== targetId));
+      // رفع الحظر — شيل من الليستة واحفظ
+      persistBlockedUsers(blockedUsers.filter((id) => id !== targetId));
       if (targetId === receiverId) {
         setIBlockedHim(false);
         localStorage.removeItem(`blocked_${targetId}`);
       }
     } else {
-      setBlockedUsers((prev) => [...prev, targetId]);
+      // حظر — ضيف للّيستة واحفظ
+      persistBlockedUsers([...blockedUsers, targetId]);
       if (targetId === receiverId) {
         setIBlockedHim(true);
         localStorage.setItem(`blocked_${targetId}`, 'true');
@@ -2823,8 +3013,7 @@ const handleConfirmBlock = useCallback(async () => {
     setBlockConfirmVisible(false);
     setBlockTarget(null);
   }
-}, [blockTarget, blockedUsers, receiverId, request]);
-
+}, [blockTarget, blockedUsers, receiverId, request, persistBlockedUsers]);
   // ================= إلغاء الحظر =================
  
 const handleCancelBlock = useCallback(() => {

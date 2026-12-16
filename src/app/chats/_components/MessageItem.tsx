@@ -233,6 +233,18 @@ export const MessageItem = ({
   groupMessages?: Message[];
 }) => {
   const mine = m.sender === myId;
+  const isMediaMsg =
+  m.type === 'image' || m.type === 'video' || isDocumentFile(m.type);
+
+const captionText =
+  isMediaMsg &&
+  !m._deleted &&
+  !(m as any).viewOnce &&
+  typeof m.message === 'string' &&
+  m.message.trim() &&
+  m.message.trim() !== (m.fileName || '').trim()
+    ? m.message.trim()
+    : '';
    
   const isMessageRead =
   (m as any)._readLocal === true ||
@@ -399,12 +411,61 @@ const handleLike = async () => {
 const rowClass = `relative flex flex-row items-center gap-1 ${mine ? "" : "flex-row-reverse"}`;
 const rowStyle: React.CSSProperties = hasLike ? { marginBottom: 18 } : {};
 
+  const UploadSpinner = () => (
+    <div
+      style={{
+        position: 'absolute',
+        top: '50%',
+        left: '50%',
+        transform: 'translate(-50%, -50%)',
+        zIndex: 20,
+        background: 'rgba(0,0,0,0.35)',
+        borderRadius: '50%',
+        width: 44,
+        height: 44,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <svg className="animate-spin" width="26" height="26" viewBox="0 0 24 24" fill="none">
+        <circle cx="12" cy="12" r="10" stroke="white" strokeWidth="3" opacity="0.3" />
+        <path d="M12 2a10 10 0 0 1 10 10" stroke="white" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    </div>
+  );
+
+ 
   const ProgressCircle = ({ value }: { value: number }) => {
     const radius = 18;
     const stroke = 3;
     const normalized = radius - stroke * 2;
     const circumference = normalized * 2 * Math.PI;
     const offset = circumference - (value / 100) * circumference;
+
+//     const UploadSpinner = () => (
+//   <div
+//     style={{
+//       position: 'absolute',
+//       top: '50%',
+//       left: '50%',
+//       transform: 'translate(-50%, -50%)',
+//       zIndex: 20,
+//       background: 'rgba(0,0,0,0.35)',
+//       borderRadius: '50%',
+//       width: 44,
+//       height: 44,
+//       display: 'flex',
+//       alignItems: 'center',
+//       justifyContent: 'center',
+//     }}
+//   >
+//     <svg className="animate-spin" width="26" height="26" viewBox="0 0 24 24" fill="none">
+//       <circle cx="12" cy="12" r="10" stroke="white" strokeWidth="3" opacity="0.3" />
+//       <path d="M12 2a10 10 0 0 1 10 10" stroke="white" strokeWidth="3" strokeLinecap="round" />
+//     </svg>
+//   </div>
+// );
 
     return (
       <svg width={40} height={40}>
@@ -489,6 +550,25 @@ const renderLikeIcon = (_extra?: string) =>
     }}
   />
 );
+
+const renderCaptionInside = (color?: string) =>
+  captionText ? (
+    <div
+      dir="rtl"
+      className="whitespace-pre-wrap break-words"
+      style={{
+        fontFamily: 'Cairo, sans-serif',
+        fontWeight: 600,
+        fontSize: 15,
+        lineHeight: 1.7,
+        textAlign: 'right',
+        padding: '8px 4px 2px',
+        color: color ?? (mine ? '#FFFFFF' : '#D72229'),
+      }}
+    >
+      {renderLinkedText(captionText)}
+    </div>
+  ) : null;
   // ================= عرض رسالة محذوفة =================
   const renderDeletedMessage = () => {
     return (
@@ -812,7 +892,7 @@ const renderFileMessage = () => {
           style={{ position: "relative", display: "inline-block" }}
           onDoubleClick={() => handleLike()}
         >
-          <div
+          {/* <div
             className={`flex items-center overflow-hidden w-[200px] max-h-[250px] p-4 rounded-[18px] ${
               mine ? "bg-[#D72229]" : "bg-[#F3F5FF]"
             } ${isThird ? (mine ? "message-mine" : "message-other") : ""}`}
@@ -835,7 +915,32 @@ const renderFileMessage = () => {
               width={180}
               height={230}
             />
-          </div>
+          </div> */}
+
+          <div
+  className={`flex flex-col overflow-hidden w-[200px] p-4 rounded-[18px] ${
+    mine ? "bg-[#D72229]" : "bg-[#F3F5FF]"
+  } ${isThird ? (mine ? "message-mine" : "message-other") : ""}`}
+  onClick={() => {
+    if (onImageClick && mediaUrl) onImageClick(mediaUrl);
+  }}
+>
+  <img
+    src={mediaUrl}
+    style={{
+      maxWidth: "100%",
+      maxHeight: 230,
+      opacity: typeof m.uploadProgress === "number" ? 0.6 : 1,
+    }}
+    className="rounded-[18px] object-cover cursor-pointer"
+    alt="image"
+    loading="lazy"
+    referrerPolicy="no-referrer"
+    width={180}
+    height={230}
+  />
+  {renderCaptionInside()}
+</div>
 
           {renderTail(mine ? '#D72229' : '#F3F5FF')}
 
@@ -858,6 +963,99 @@ const renderFileMessage = () => {
     );
   };
 
+  // ================= عرض مجموعة صور (ستاك مروحة) =================
+  // const renderImageStack = () => {
+  //   const MAX_VISIBLE = 7;
+  //   const urls = groupUrls.slice(0, MAX_VISIBLE);
+  //   const extra = groupUrls.length - urls.length;
+
+  //   const getLayer = (i: number) => {
+  //     if (i === 0) return { rotate: 0, x: 0, y: 0 };
+  //     if (i === 1) return { rotate: 8, x: 10, y: -6 };
+  //     if (i === 2) return { rotate: -8, x: -10, y: -10 };
+  //     return { rotate: 0, x: 0, y: -6 - (i - 2) * 7 };
+  //   };
+  //   const extraTop = Math.max(0, urls.length - 3) * 7;
+  //   const containerWidth = 170;
+
+  //   const uploading = (groupMessages || []).filter(
+  //     (g) => typeof g.uploadProgress === "number"
+  //   );
+  //   const avgProgress = uploading.length
+  //     ? Math.round(
+  //         uploading.reduce((s, g) => s + (g.uploadProgress || 0), 0) / uploading.length
+  //       )
+  //     : null;
+
+  //   return (
+  //      <div className={rowClass} style={rowStyle}>
+  //       <div
+  //         style={{
+  //           position: "relative",
+  //           width: containerWidth,
+  //           height: 190 + extraTop,
+  //           margin: "8px 14px 0",
+  //         }}
+  //         className="cursor-pointer"
+  //         onClick={() => onImageClick?.(groupUrls[0], groupUrls)}
+  //         onDoubleClick={() => handleLike()}
+  //       >
+  //         {urls.map((url, i) => {
+  //           const { rotate, x, y } = getLayer(i);
+  //           return (
+  //             <div
+  //               key={url + i}
+  //               className="absolute overflow-hidden shadow-md"
+  //               style={{
+  //                 width: 138,
+  //                 height: 156,
+  //                 top: "50%",
+  //                 left: "50%",
+  //                 marginTop: -78,
+  //                 marginLeft: -69,
+  //                 borderRadius: 18,
+  //                 border: "2px solid #fff",
+  //                 transform: `translate(${x}px, ${y}px) rotate(${rotate}deg)`,
+  //                 zIndex: urls.length - i,
+  //                 opacity: avgProgress !== null ? 0.6 : 1,
+  //               }}
+  //             >
+  //               <img
+  //                 src={url}
+  //                 alt={`image ${i + 1}`}
+  //                 className="w-full h-full object-cover"
+  //                 loading="lazy"
+  //                 referrerPolicy="no-referrer"
+  //               />
+  //               {i === 0 && extra > 0 && (
+  //                 <div className="absolute bottom-2 left-2 bg-black/60 text-white text-[12px] font-bold px-2 py-0.5 rounded-full">
+  //                   +{extra}
+  //                 </div>
+  //               )}
+  //             </div>
+  //           );
+  //         })}
+
+  //         {avgProgress !== null && (
+  //           <div
+  //             style={{
+  //               position: "absolute",
+  //               top: "50%",
+  //               left: "50%",
+  //               transform: "translate(-50%, -50%)",
+  //               zIndex: 50,
+  //             }}
+  //           >
+  //             <ProgressCircle value={avgProgress} />
+  //           </div>
+  //         )}
+  //       </div>
+
+   
+        {/* {renderLikeIcon()} */}
+  //     </div>
+  //   );
+  // };
   // ================= عرض مجموعة صور (ستاك مروحة) =================
   const renderImageStack = () => {
     const MAX_VISIBLE = 7;
@@ -883,65 +1081,76 @@ const renderFileMessage = () => {
       : null;
 
     return (
-       <div className={rowClass} style={rowStyle}>
-        <div
-          style={{
-            position: "relative",
-            width: containerWidth,
-            height: 190 + extraTop,
-            margin: "8px 14px",
-          }}
-          className="cursor-pointer"
-          onClick={() => onImageClick?.(groupUrls[0], groupUrls)}
-          onDoubleClick={() => handleLike()}
-        >
-          {urls.map((url, i) => {
-            const { rotate, x, y } = getLayer(i);
-            return (
+      <div className={rowClass} style={rowStyle}>
+        <div className="flex flex-col items-center">
+          <div
+            style={{
+              position: "relative",
+              width: containerWidth,
+              height: 190 + extraTop,
+              margin: "8px 14px 0",
+            }}
+            className="cursor-pointer"
+            onClick={() => onImageClick?.(groupUrls[0], groupUrls)}
+            onDoubleClick={() => handleLike()}
+          >
+            {urls.map((url, i) => {
+              const { rotate, x, y } = getLayer(i);
+              return (
+                <div
+                  key={url + i}
+                  className="absolute overflow-hidden shadow-md"
+                  style={{
+                    width: 138,
+                    height: 156,
+                    top: "50%",
+                    left: "50%",
+                    marginTop: -78,
+                    marginLeft: -69,
+                    borderRadius: 18,
+                    border: "2px solid #fff",
+                    transform: `translate(${x}px, ${y}px) rotate(${rotate}deg)`,
+                    zIndex: urls.length - i,
+                    opacity: avgProgress !== null ? 0.6 : 1,
+                  }}
+                >
+                  <img
+                    src={url}
+                    alt={`image ${i + 1}`}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
+                  {i === 0 && extra > 0 && (
+                    <div className="absolute bottom-2 left-2 bg-black/60 text-white text-[12px] font-bold px-2 py-0.5 rounded-full">
+                      +{extra}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {avgProgress !== null && (
               <div
-                key={url + i}
-                className="absolute overflow-hidden shadow-md"
                 style={{
-                  width: 138,
-                  height: 156,
+                  position: "absolute",
                   top: "50%",
                   left: "50%",
-                  marginTop: -78,
-                  marginLeft: -69,
-                  borderRadius: 18,
-                  border: "2px solid #fff",
-                  transform: `translate(${x}px, ${y}px) rotate(${rotate}deg)`,
-                  zIndex: urls.length - i,
-                  opacity: avgProgress !== null ? 0.6 : 1,
+                  transform: "translate(-50%, -50%)",
+                  zIndex: 50,
                 }}
               >
-                <img
-                  src={url}
-                  alt={`image ${i + 1}`}
-                  className="w-full h-full object-cover"
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                />
-                {i === 0 && extra > 0 && (
-                  <div className="absolute bottom-2 left-2 bg-black/60 text-white text-[12px] font-bold px-2 py-0.5 rounded-full">
-                    +{extra}
-                  </div>
-                )}
+                <ProgressCircle value={avgProgress} />
               </div>
-            );
-          })}
+            )}
+          </div>
 
-          {avgProgress !== null && (
+          {captionText && (
             <div
-              style={{
-                position: "absolute",
-                top: "50%",
-                left: "50%",
-                transform: "translate(-50%, -50%)",
-                zIndex: 50,
-              }}
+              className="rounded-[18px] px-3 py-1"
+              style={{ background: mine ? '#D72229' : '#F3F5FF', maxWidth: 200 }}
             >
-              <ProgressCircle value={avgProgress} />
+              {renderCaptionInside()}
             </div>
           )}
         </div>
@@ -950,7 +1159,6 @@ const renderFileMessage = () => {
       </div>
     );
   };
-
   // ================= عرض الفيديو =================
 // const renderVideoMessage = () => {
 //   if (!mediaUrl) return null;
@@ -1075,12 +1283,12 @@ const renderVideoMessage = () => {
 
           {renderTail(bg)}
 
-          {uploading && (
+          {/* {uploading && (
             <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }}>
               <ProgressCircle value={m.uploadProgress as number} />
             </div>
-          )}
-
+          )} */}
+{uploading && <UploadSpinner />}
           {renderLikeIcon()}
         </div>
       </div>
@@ -1091,7 +1299,7 @@ const renderVideoMessage = () => {
   return (
     <div className={rowClass} style={rowStyle}>
       <div style={{ position: 'relative', display: 'inline-block' }} onDoubleClick={() => handleLike()}>
-        <div
+        {/* <div
           className={`overflow-hidden rounded-[18px] ${mine ? 'bg-[#D72229]' : 'bg-[#F3F5FF]'} ${
             isThird ? (mine ? 'message-mine' : 'message-other') : ''
           }`}
@@ -1110,15 +1318,40 @@ const renderVideoMessage = () => {
               opacity: typeof m.uploadProgress === 'number' ? 0.6 : 1,
             }}
           />
-        </div>
+        </div> */}
+
+<div
+  className={`overflow-hidden rounded-[18px] ${mine ? 'bg-[#D72229]' : 'bg-[#F3F5FF]'} ${
+    isThird ? (mine ? 'message-mine' : 'message-other') : ''
+  }`}
+  style={{ width: 200, padding: captionText ? '0 0 8px' : 0 }}
+>
+  <div style={{ width: 200, height: 160 }}>
+    <video
+      src={mediaUrl}
+      controls
+      controlsList="nodownload noremoteplayback"
+      disablePictureInPicture
+      style={{
+        width: '100%',
+        height: '100%',
+        objectFit: 'cover',
+        display: 'block',
+        opacity: typeof m.uploadProgress === 'number' ? 0.6 : 1,
+      }}
+    />
+  </div>
+  {captionText && <div style={{ padding: '0 12px' }}>{renderCaptionInside()}</div>}
+</div>
 
         {renderTail(mine ? '#D72229' : '#F3F5FF')}
 
-        {typeof m.uploadProgress === 'number' && (
+        {/* {typeof m.uploadProgress === 'number' && (
           <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }}>
             <ProgressCircle value={m.uploadProgress} />
           </div>
-        )}
+        )} */}
+        {typeof m.uploadProgress === 'number' && <UploadSpinner />}
 
         {renderLikeIcon(' brightness(90%) contrast(95%)')}
       </div>
@@ -1741,89 +1974,178 @@ const renderPreviewCard = ({
   };
 
     // ================= عرض رسالة "مرة واحدة" (زي واتساب) =================
-  const renderViewOnceMessage = () => {
-    const opened = !!(m as any).viewedAt;
-    const opening = openingViewOnceId === m._id;
-    const uploading = typeof m.uploadProgress === 'number';
-    const isVideo = m.type === 'video';
-    const bgColor = mine ? '#D72229' : '#F3F5FF';
-    const textColor = mine ? '#FFFFFF' : '#D72229';
-    const canOpen = !mine && !opened && !opening && !uploading;
+  // const renderViewOnceMessage = () => {
+  //   const opened = !!(m as any).viewedAt;
+  //   const opening = openingViewOnceId === m._id;
+  //   const uploading = typeof m.uploadProgress === 'number';
+  //   const isVideo = m.type === 'video';
+  //   const bgColor = mine ? '#D72229' : '#F3F5FF';
+  //   const textColor = mine ? '#FFFFFF' : '#D72229';
+  //   const canOpen = !mine && !opened && !opening && !uploading;
 
-    const label = uploading
-      ? 'جاري الإرسال...'
-      : opened
-        ? 'تم الفتح'
-        : mine
-          ? (isVideo ? 'فيديو' : 'صورة')
-          : (isVideo ? 'اضغط لعرض الفيديو' : 'اضغط لعرض الصورة');
+  //   const label = uploading
+  //     ? 'جاري الإرسال...'
+  //     : opened
+  //       ? 'تم الفتح'
+  //       : mine
+  //         ? (isVideo ? 'فيديو' : 'صورة')
+  //         : (isVideo ? 'اضغط لعرض الفيديو' : 'اضغط لعرض الصورة');
 
-    return (
-      <div className={rowClass} style={rowStyle}>
-        <div
-          dir="rtl"
-          role={canOpen ? 'button' : undefined}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (canOpen) onOpenViewOnce?.(m);
-          }}
-          onDoubleClick={() => handleLike()}
-          className={`${isThird ? (mine ? 'message-mine' : 'message-other') : ''} ${m._sendFailed ? 'opacity-60' : ''}`}
+  //   return (
+  //     <div className={rowClass} style={rowStyle}>
+  //       <div
+  //         dir="rtl"
+  //         role={canOpen ? 'button' : undefined}
+  //         onClick={(e) => {
+  //           e.stopPropagation();
+  //           if (canOpen) onOpenViewOnce?.(m);
+  //         }}
+  //         onDoubleClick={() => handleLike()}
+  //         className={`${isThird ? (mine ? 'message-mine' : 'message-other') : ''} ${m._sendFailed ? 'opacity-60' : ''}`}
+  //         style={{
+  //           position: 'relative',
+  //           display: 'flex',
+  //           alignItems: 'center',
+  //           gap: 10,
+  //           minWidth: 170,
+  //           padding: '12px 18px',
+  //           borderRadius: 25,
+  //           background: bgColor,
+  //           cursor: canOpen ? 'pointer' : 'default',
+  //           opacity: opened ? 0.6 : 1,
+  //           boxSizing: 'border-box',
+  //         }}
+  //       >
+  //         {renderTail(bgColor)}
+
+  //         {/* دايرة "1" */}
+  //         <span
+  //           style={{
+  //             width: 30,
+  //             height: 30,
+  //             borderRadius: '50%',
+  //             border: `2px ${opened ? 'solid' : 'dashed'} ${opened ? '#B4B4B9' : textColor}`,
+  //             color: opened ? '#B4B4B9' : textColor,
+  //             display: 'flex',
+  //             alignItems: 'center',
+  //             justifyContent: 'center',
+  //             fontFamily: 'Cairo, sans-serif',
+  //             fontWeight: 700,
+  //             fontSize: 13,
+  //             flexShrink: 0,
+  //           }}
+  //         >
+  //           {opening ? '…' : '1'}
+  //         </span>
+
+  //         <span
+  //           style={{
+  //             fontFamily: 'Cairo, sans-serif',
+  //             fontWeight: 600,
+  //             fontSize: 14,
+  //             lineHeight: 1.4,
+  //             color: opened ? '#B4B4B9' : textColor,
+  //             whiteSpace: 'nowrap',
+  //           }}
+  //         >
+  //           {label}
+  //         </span>
+  //       </div>
+
+  //       {renderLikeIcon()}
+  //     </div>
+  //   );
+  // };
+
+  // ================= عرض رسالة "مرة واحدة" =================
+const renderViewOnceMessage = () => {
+  const opened = !!(m as any).viewedAt;
+  const opening = openingViewOnceId === m._id;
+  const uploading = typeof m.uploadProgress === 'number';
+  const isVideo = m.type === 'video';
+
+  const bgColor = '#F3F5FF';
+  const activeColor = '#D72229';
+  const greyColor = '#B4B4B9';
+  const color = opened ? greyColor : activeColor;
+
+  const canOpen = !mine && !opened && !opening && !uploading;
+
+  const label = uploading
+    ? 'جاري الإرسال...'
+    : opened
+      ? 'تم الفتح والمشاهدة'
+      : isVideo
+        ? 'فيديو لمرة واحدة'
+        : 'صورة لمرة واحدة';
+
+  return (
+    <div className={rowClass} style={rowStyle}>
+      <div
+        dir="rtl"
+        role={canOpen ? 'button' : undefined}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (canOpen) onOpenViewOnce?.(m);
+        }}
+        onDoubleClick={() => handleLike()}
+        className={`${isThird ? (mine ? 'message-mine' : 'message-other') : ''} ${m._sendFailed ? 'opacity-60' : ''}`}
+        style={{
+          position: 'relative',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 10,
+          minWidth: 230,
+          height: 70,
+          padding: '0 24px',
+          borderRadius: 35,
+          background: bgColor,
+          cursor: canOpen ? 'pointer' : 'default',
+          boxSizing: 'border-box',
+        }}
+      >
+        {renderTail(bgColor)}
+
+        {/* الدايرة المنقطة */}
+        <span
           style={{
-            position: 'relative',
+            width: 26,
+            height: 26,
+            borderRadius: '50%',
+            border: `2px dashed ${opened ? greyColor : '#000'}`,
+            borderTopColor: opened ? greyColor : activeColor,
+            color: '#000',
             display: 'flex',
             alignItems: 'center',
-            gap: 10,
-            minWidth: 170,
-            padding: '12px 18px',
-            borderRadius: 25,
-            background: bgColor,
-            cursor: canOpen ? 'pointer' : 'default',
-            opacity: opened ? 0.6 : 1,
-            boxSizing: 'border-box',
+            justifyContent: 'center',
+            fontFamily: 'Cairo, sans-serif',
+            fontWeight: 700,
+            fontSize: 12,
+            flexShrink: 0,
           }}
         >
-          {renderTail(bgColor)}
+          {opened ? '' : opening ? '…' : '1'}
+        </span>
 
-          {/* دايرة "1" */}
-          <span
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: '50%',
-              border: `2px ${opened ? 'solid' : 'dashed'} ${opened ? '#B4B4B9' : textColor}`,
-              color: opened ? '#B4B4B9' : textColor,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontFamily: 'Cairo, sans-serif',
-              fontWeight: 700,
-              fontSize: 13,
-              flexShrink: 0,
-            }}
-          >
-            {opening ? '…' : '1'}
-          </span>
-
-          <span
-            style={{
-              fontFamily: 'Cairo, sans-serif',
-              fontWeight: 600,
-              fontSize: 14,
-              lineHeight: 1.4,
-              color: opened ? '#B4B4B9' : textColor,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {label}
-          </span>
-        </div>
-
-        {renderLikeIcon()}
+        <span
+          style={{
+            fontFamily: 'Cairo, sans-serif',
+            fontWeight: 600,
+            fontSize: 17,
+            lineHeight: 1.3,
+            color,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {label}
+        </span>
       </div>
-    );
-  };
 
+      {renderLikeIcon()}
+    </div>
+  );
+};
   // ================= عرض رسالة الموقع =================
 const renderLocationMessage = () => {
   if (!loc) return renderTextMessage();
@@ -1895,6 +2217,19 @@ const renderLocationMessage = () => {
   //     !!loc ||
   //     (!!firstUrl && !m.replyTo));
 
+//   const isMediaMsg =
+//   m.type === 'image' || m.type === 'video' || isDocumentFile(m.type);
+
+// const captionText =
+//   isMediaMsg &&
+//   !m._deleted &&
+//   !(m as any).viewOnce &&
+//   typeof m.message === 'string' &&
+//   m.message.trim() &&
+//   m.message.trim() !== (m.fileName || '').trim()
+//     ? m.message.trim()
+//     : '';
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }} className="relative">
       {showDateHeader && (
@@ -1962,6 +2297,24 @@ const renderLocationMessage = () => {
           </button>
         )}
       </div>
+
+{/* {captionText && (
+  <div
+    dir="rtl"
+    className={`px-4 py-2 rounded-[20px] text-[15px] whitespace-pre-wrap break-words ${
+      mine ? 'bg-[#D72229] text-white' : 'bg-[#F3F5FF] text-[#D72229]'
+    } ${m._sendFailed ? 'opacity-60' : ''}`}
+    style={{
+      alignSelf: mine ? 'flex-start' : 'flex-end',
+      maxWidth: '70%',
+      fontFamily: 'Cairo, sans-serif',
+      fontWeight: 600,
+      marginTop: -2,
+    }}
+  >
+    {renderLinkedText(captionText)}
+  </div>
+)} */}
 
       {(isTranslating || translation) && (
         <div

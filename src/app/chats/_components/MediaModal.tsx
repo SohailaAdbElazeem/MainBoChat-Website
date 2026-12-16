@@ -11,7 +11,8 @@ interface MediaModalProps {
   onRemoveFile: (index: number) => void;
   caption: string;
   setCaption: (val: string) => void;
-  onSend: (opts: { viewOnce: boolean }) => void;
+  // onSend: (opts: { viewOnce: boolean }) => void;
+  onSend: (opts: { viewOnceIndexes: number[] }) => void;
   isSending?: boolean;
 }
 
@@ -30,7 +31,8 @@ export default function MediaModal({
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [viewOnce, setViewOnce] = useState(false);
+  // const [viewOnce, setViewOnce] = useState(false);
+  const [viewOnceSet, setViewOnceSet] = useState<Set<File>>(new Set());
   const [isPlaying, setIsPlaying] = useState(true);
 
   const maskId = useId();
@@ -82,7 +84,8 @@ export default function MediaModal({
   useEffect(() => {
     if (isOpen) {
       setCurrentIndex(0);
-      setViewOnce(false);
+      // setViewOnce(false);
+      setViewOnceSet(new Set());
     }
   }, [isOpen]);
 
@@ -91,19 +94,52 @@ export default function MediaModal({
     setIsPlaying(true);
   }, [currentIndex]);
 
+  useEffect(() => {
+  setViewOnceSet((prev) => {
+    const fileSet = new Set(files);
+    const next = new Set([...prev].filter((f) => fileSet.has(f)));
+    return next.size === prev.size ? prev : next;
+  });
+}, [files]);
+
   if (!isOpen) return null;
 
   const total = files.length;
+  const currentFile = files[currentIndex];
+const isCurrentViewOnce = !!currentFile && viewOnceSet.has(currentFile);
+
+// const toggleViewOnce = () => {
+//   if (!currentFile) return;
+//   setViewOnceSet((prev) => {
+//     const next = new Set(prev);
+//     if (next.has(currentFile)) next.delete(currentFile);
+//     else next.add(currentFile);
+//     return next;
+//   });
+// };
   const prevIndex = total > 1 ? (currentIndex - 1 + total) % total : null;
   const nextIndex = total > 1 ? (currentIndex + 1) % total : null;
 
+  // const currentFile = files[currentIndex];
+// const isCurrentViewOnce = !!currentFile && viewOnceSet.has(currentFile);
+
+const toggleViewOnce = () => {
+  if (!currentFile) return;
+  setViewOnceSet((prev) => {
+    const next = new Set(prev);
+    if (next.has(currentFile)) next.delete(currentFile);
+    else next.add(currentFile);
+    return next;
+  });
+};
+
   const isCurrentVideo = Boolean(previews[currentIndex]?.isVideo);
 
-  const headerTitle = viewOnce
-    ? "إرسال لمرة واحدة"
-    : isCurrentVideo
-    ? "إرسال فيديو"
-    : "إرسال صورة";
+ const headerTitle = isCurrentViewOnce
+  ? "إرسال لمرة واحدة"
+  : isCurrentVideo
+  ? "إرسال فيديو"
+  : "إرسال صورة";
 
   const openPicker = (e?: React.MouseEvent) => {
     e?.preventDefault();
@@ -136,12 +172,21 @@ export default function MediaModal({
   };
 
   // إيقاف الفيديو قبل الإرسال لتخفيف استهلاك الذاكرة
+  // const handleSendClick = () => {
+  //   try {
+  //     videoRef.current?.pause();
+  //   } catch {}
+  //   onSend({ viewOnce });
+  // };
   const handleSendClick = () => {
-    try {
-      videoRef.current?.pause();
-    } catch {}
-    onSend({ viewOnce });
-  };
+  try {
+    videoRef.current?.pause();
+  } catch {}
+  const viewOnceIndexes = files
+    .map((f, i) => (viewOnceSet.has(f) ? i : -1))
+    .filter((i) => i >= 0);
+  onSend({ viewOnceIndexes });
+};
 
   const renderThumb = (idx: number) =>
     previews[idx]?.isVideo ? (
@@ -393,7 +438,7 @@ export default function MediaModal({
                 {/* أزرار فوق الصورة / الفيديو */}
                 <div className="absolute top-3 inset-x-0 flex items-center justify-center gap-[6px] z-20 px-3 pointer-events-none">
                   {/* عرض لمرة واحدة */}
-                  <button
+                  {/* <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -422,8 +467,36 @@ export default function MediaModal({
                         filter: viewOnce ? "brightness(0) invert(1)" : "none",
                       }}
                     />
-                  </button>
+                  </button> */}
 
+<button
+  type="button"
+  onClick={(e) => {
+    e.stopPropagation();
+    toggleViewOnce();
+  }}
+  title="عرض لمرة واحدة"
+  aria-pressed={isCurrentViewOnce}
+  className="pointer-events-auto flex items-center justify-center shadow-md transition-all hover:scale-105 active:scale-95"
+  style={{
+    width: 52,
+    height: 52,
+    background: isCurrentViewOnce ? "#D72229" : "#F3F5FF80",
+    backdropFilter: "blur(4px)",
+    border: isCurrentViewOnce ? "2px solid #D72229" : "2px solid #F3F5FF40",
+    borderRadius: "50%",
+  }}
+>
+  <img
+    src="/imgs/onlyOne.svg"
+    alt="onlyOne"
+    style={{
+      width: 20,
+      height: 20,
+      filter: isCurrentViewOnce ? "brightness(0) invert(1)" : "none",
+    }}
+  />
+</button>
                   {/* حذف */}
                   <button
                     type="button"
