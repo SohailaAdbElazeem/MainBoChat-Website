@@ -154,15 +154,21 @@ const LoginPage = () => {
           }, 100);
         });
 
-        unsubscribeRef.current = unsubscribe;
+        // unsubscribeRef.current = unsubscribe;
+        // wsService.connect(`qr-${data.sessionId}`);
+
+        // intervalId = setInterval(() => {
+        //   if (wsService.socket?.readyState === WebSocket.OPEN) {
+        //     wsService.send({ event: "registerSession", sessionId: data.sessionId });
+        //     if (intervalId) clearInterval(intervalId);
+        //   }
+        // }, 150);
+                unsubscribeRef.current = unsubscribe;
+        console.log("🔌 [Login] Connecting WS with sessionId:", data.sessionId);
         wsService.connect(`qr-${data.sessionId}`);
 
-        intervalId = setInterval(() => {
-          if (wsService.socket?.readyState === WebSocket.OPEN) {
-            wsService.send({ event: "registerSession", sessionId: data.sessionId });
-            if (intervalId) clearInterval(intervalId);
-          }
-        }, 150);
+         console.log("📤 [Login] Queueing registerSession for sessionId:", data.sessionId);
+        wsService.emit("registerSession", {}, { sessionId: data.sessionId });
       } catch (err: any) {
         console.error("Init error:", err);
         if (isMounted) {

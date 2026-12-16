@@ -18,6 +18,7 @@ type Pending = {
 };
 
 const DEFAULT_WS = "wss://sockettest.bo-chat.space/ws"
+// const DEFAULT_WS = "wss://socket.bo-chat.space/ws"
   // process.env.NEXT_PUBLIC_WS_URL || "wss://socket.bo-chat.space/ws";
 
 class WSService {
@@ -46,30 +47,53 @@ class WSService {
   private lastPresenceHash = "";
   private debug = true;
 
-  private log(...a: any[]) {
+  // private log(...a: any[]) {
+  //   if (this.debug) {
+  //    }
+  // }
+
+  // private logOut(tag: string, rawJson: string) {
+  //   if (!this.debug) return;
+  //  if (rawJson.length > 2000) {
+  //    return;
+  // }
+  //   let obj: any = rawJson;
+  //   try {
+  //     obj = JSON.parse(rawJson);
+  //   } catch {}
+ 
+  // }
+
+  // private logIn(tag: string, rawData: any, parsed?: any) {
+  //   if (!this.debug) return;
+  //     if (typeof rawData === 'string' && rawData.length > 2000) {
+  //    return;
+  // }
+  // }
+
+    private log(...a: any[]) {
     if (this.debug) {
-     }
+      console.log("🔧 [WS]", ...a);
+    }
   }
 
   private logOut(tag: string, rawJson: string) {
     if (!this.debug) return;
-   if (rawJson.length > 2000) {
-     return;
-  }
-    let obj: any = rawJson;
-    try {
-      obj = JSON.parse(rawJson);
-    } catch {}
- 
+    if (rawJson.length > 2000) {
+      console.log(`📤 [WS OUT] ${tag}`, rawJson.slice(0, 2000) + "…");
+      return;
+    }
+    console.log(`📤 [WS OUT] ${tag}`, rawJson);
   }
 
   private logIn(tag: string, rawData: any, parsed?: any) {
     if (!this.debug) return;
-      if (typeof rawData === 'string' && rawData.length > 2000) {
-     return;
+    if (typeof rawData === 'string' && rawData.length > 2000) {
+      console.log(`📥 [WS IN] ${tag}`, rawData.slice(0, 2000) + "…");
+      return;
+    }
+    console.log(`📥 [WS IN] ${tag}`, parsed ?? rawData);
   }
-  }
-
    private logWithStack(title: string) {
     if (!this.debug) return;
     const stack = new Error().stack
