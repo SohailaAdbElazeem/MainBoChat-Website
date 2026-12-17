@@ -123,10 +123,19 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "https://bo-chat.space";
 const TYPING_STOP_DELAY = 1500;
 const LOCAL_TYPING_THROTTLE = 700;
 
+// const sendErrorText = (e: any) => {
+//   const m = e?.message || '';
+//   if (m === 'Chat request pending') return 'بانتظار موافقة الطرف الآخر على طلب المراسلة';
+//   if (m === 'Chat request denied') return 'تم رفض طلب مراسلتك';
+//   if (m.includes('cannot send message')) return 'لا يمكنك إرسال رسائل لهذا المستخدم';
+//   return m || 'حدث خطأ';
+// };
+
 const sendErrorText = (e: any) => {
   const m = e?.message || '';
   if (m === 'Chat request pending') return 'بانتظار موافقة الطرف الآخر على طلب المراسلة';
   if (m === 'Chat request denied') return 'تم رفض طلب مراسلتك';
+  if (m.toLowerCase().includes('block')) return 'لا يمكنك مراسلة هذا المستخدم بسبب الحظر';
   if (m.includes('cannot send message')) return 'لا يمكنك إرسال رسائل لهذا المستخدم';
   return m || 'حدث خطأ';
 };
@@ -216,6 +225,8 @@ interface ImageViewerProps {
     onNext: () => void;
   onPrev: () => void;
   readOnly?: boolean;
+   mediaType?: 'image' | 'video';   
+  viewOnce?: boolean;               
   onAddImages?: (newFiles: FileList) => void;
   onDeleteImage?: (index: number) => void;
   onSendWithCaption?: (caption: string) => void;
@@ -230,6 +241,8 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
   // onAddImages,
     onPrev,
   readOnly = false,
+   mediaType = 'image',
+  viewOnce = false,
   onAddImages,
   onDeleteImage,
   onSendWithCaption
@@ -271,9 +284,14 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
 
   return (
    
-    <div
+//     <div
+//   className="absolute inset-0 z-[999999] bg-black/30 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
+//   onClick={onClose}
+// >
+<div
   className="absolute inset-0 z-[999999] bg-black/30 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
   onClick={onClose}
+  onContextMenu={viewOnce ? (e) => e.preventDefault() : undefined}
 >
       <input
 
@@ -313,7 +331,8 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
                 className="font-medium text-black"
                 style={{ fontFamily: 'Cairo, sans-serif', fontSize: '25px', lineHeight: '1', textAlign: 'right' }}
               >
-                {readOnly ? 'عرض الصور' : 'إرسال صورة'}
+                {/* {readOnly ? 'عرض الصور' : 'إرسال صورة'} */}
+                {viewOnce ? 'عرض لمرة واحدة' : readOnly ? (mediaType === 'video' ? 'عرض الفيديو' : 'عرض الصور') : 'إرسال صورة'}
               </span>
           </div>
  {!readOnly && (
@@ -366,12 +385,32 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
             className="relative flex items-center justify-center transition-all duration-300 z-10"
             style={{ width: '291px', height: '358px', borderRadius: '40px', border: '3px solid #B4B4B9', background: '#000', overflow: 'visible' }}
           >
-            <img
+            {/* <img
               src={images[currentIndex]}
               alt={`صورة ${currentIndex + 1}`}
               className="w-full h-full object-cover"
               style={{ borderRadius: '37px' }}
-            />
+            /> */}
+            {mediaType === 'video' ? (
+  <video
+    src={images[currentIndex]}
+    controls
+    autoPlay
+    playsInline
+    controlsList="nodownload noplaybackrate"
+    disablePictureInPicture
+    className="w-full h-full object-contain"
+    style={{ borderRadius: '37px', background: '#000' }}
+  />
+) : (
+  <img
+    src={images[currentIndex]}
+    alt={`صورة ${currentIndex + 1}`}
+    draggable={!viewOnce}
+    className="w-full h-full object-cover select-none"
+    style={{ borderRadius: '37px' }}
+  />
+)}
 {!readOnly && (
 
             <div className="absolute top-3 inset-x-0 flex items-center justify-center gap-[5px] z-20 px-3 pointer-events-none">
@@ -631,7 +670,7 @@ export default function ChatPage() {
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [receiverData, setReceiverData] = useState<any>(null);
   const [showMenu, setShowMenu] = useState(false);
-  const [iBlockedHim, setIBlockedHim] = useState(false);
+  // const [iBlockedHim, setIBlockedHim] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
@@ -1188,10 +1227,14 @@ const handleBlockMember = useCallback((member: any) => {
     }
   }, [token, fetchBlockedUsers]);
 
-  const isUserBlocked = useCallback((chatId: string) => {
-    return blockedUsers.includes(chatId);
-  }, [blockedUsers]);
-
+  // const isUserBlocked = useCallback((chatId: string) => {
+  //   return blockedUsers.includes(chatId);
+  // }, [blockedUsers]);
+    const isUserBlocked = useCallback((id: string) => blockedUsers.includes(id), [blockedUsers]);
+    const iBlockedHim = useMemo(
+      () => !!receiverId && !isGroup && blockedUsers.includes(receiverId),
+      [receiverId, isGroup, blockedUsers]
+    );
   useEffect(() => {
     if (authLoading) return;
     if (!token) {
@@ -2805,6 +2848,55 @@ const handleRemoveMedia = (index: number) => {
 //   })();
 // };
 
+// const handleSendMedia = ({ viewOnceIndexes }: { viewOnceIndexes: number[] }) => {
+//   if (mediaFiles.length === 0) return;
+
+//   const files = [...mediaFiles];
+//   const viewOnceFiles = new Set(viewOnceIndexes.map((i) => files[i]));
+//   let pendingCaption = mediaCaption.trim();
+//   const takeCaption = () => {
+//     const c = pendingCaption;
+//     pendingCaption = '';
+//     return c;
+//   };
+
+//   setShowMediaModal(false);
+//   setMediaFiles([]);
+//   setMediaCaption('');
+
+//   (async () => {
+//     const normal = files.filter((f) => !viewOnceFiles.has(f));
+//     const once = files.filter((f) => viewOnceFiles.has(f));
+
+//     const normalImages = normal.filter((f) => f.type.startsWith('image/'));
+//     const normalVideos = normal.filter((f) => f.type.startsWith('video/'));
+//     const normalOthers = normal.filter(
+//       (f) => !f.type.startsWith('image/') && !f.type.startsWith('video/')
+//     );
+
+//     // الملفات العادية
+//     for (const file of normalImages) {
+//       await sendImageFile(file, { viewOnce: false, caption: takeCaption() });
+//     }
+//     if (normalVideos.length > 1) {
+//       await sendVideos(normalVideos, takeCaption());
+//     } else {
+//       for (const file of normalVideos) await sendFile(file, takeCaption());
+//     }
+//     for (const file of normalOthers) await sendFile(file, takeCaption());
+
+//     // ملفات "مرة واحدة": كل واحد رسالة لوحده وبدون كابشن
+//     for (const file of once) {
+//       if (file.type.startsWith('image/')) {
+//         await sendImageFile(file, { viewOnce: true });
+//       } else {
+//         await sendFile(file, '', { viewOnce: true });
+//       }
+//     }
+//   })();
+// };
+
+
 const handleSendMedia = ({ viewOnceIndexes }: { viewOnceIndexes: number[] }) => {
   if (mediaFiles.length === 0) return;
 
@@ -2831,10 +2923,13 @@ const handleSendMedia = ({ viewOnceIndexes }: { viewOnceIndexes: number[] }) => 
       (f) => !f.type.startsWith('image/') && !f.type.startsWith('video/')
     );
 
-    // الملفات العادية
-    for (const file of normalImages) {
-      await sendImageFile(file, { viewOnce: false, caption: takeCaption() });
-    }
+    // ✅ الصور العادية: كلها مع بعض في نفس الوقت (عشان تتجمّع في ستاك)
+    await Promise.all(
+      normalImages.map((file) =>
+        sendImageFile(file, { viewOnce: false, caption: takeCaption() })
+      )
+    );
+
     if (normalVideos.length > 1) {
       await sendVideos(normalVideos, takeCaption());
     } else {
@@ -2842,7 +2937,7 @@ const handleSendMedia = ({ viewOnceIndexes }: { viewOnceIndexes: number[] }) => 
     }
     for (const file of normalOthers) await sendFile(file, takeCaption());
 
-    // ملفات "مرة واحدة": كل واحد رسالة لوحده وبدون كابشن
+    // ✅ "مرة واحدة": كل واحدة رسالة لوحدها وبدون كابشن
     for (const file of once) {
       if (file.type.startsWith('image/')) {
         await sendImageFile(file, { viewOnce: true });
@@ -2913,20 +3008,32 @@ const handleSendMedia = ({ viewOnceIndexes }: { viewOnceIndexes: number[] }) => 
  
   // ================= فتح مودال الحظر =================
  
+// const handleBlockUser = useCallback(() => {
+//   if (!receiverId || !myId || !token) return;
+//   setShowMenu(false);
+//   setShowGroupDetails(false);
+//   setShowSettingsMenu(false);
+
+//   const displayName =
+//     chatName ||
+//     receiverData?.name ||
+//     (isGroup ? 'هذه المجموعة' : 'هذا المستخدم');
+
+//   setBlockTarget({ id: receiverId, name: displayName, isMember: false });
+//   setBlockConfirmVisible(true);
+// }, [receiverId, myId, token, chatName, receiverData, isGroup]);
 const handleBlockUser = useCallback(() => {
-  if (!receiverId || !myId || !token) return;
+  if (!receiverId || !myId || !token || isGroup) return;
   setShowMenu(false);
   setShowGroupDetails(false);
   setShowSettingsMenu(false);
-
-  const displayName =
-    chatName ||
-    receiverData?.name ||
-    (isGroup ? 'هذه المجموعة' : 'هذا المستخدم');
-
-  setBlockTarget({ id: receiverId, name: displayName, isMember: false });
+  setBlockTarget({
+    id: receiverId,
+    name: chatName || receiverData?.name || 'هذا المستخدم',
+    isMember: false,
+  });
   setBlockConfirmVisible(true);
-}, [receiverId, myId, token, chatName, receiverData, isGroup]);
+}, [receiverId, myId, token, isGroup, chatName, receiverData]);
 // ================= إبلاغ عن المستخدم =================
 const handleReport = useCallback(() => {
   setShowMenu(false);
@@ -2979,41 +3086,66 @@ const handleReport = useCallback(() => {
 //   }
 // }, [blockTarget, blockedUsers, receiverId, request]);
 
+// const handleConfirmBlock = useCallback(async () => {
+//   if (!blockTarget) return;
+//   setIsBlocking(true);
+//   const targetId = blockTarget.id;
+//   const isBlocked = blockedUsers.includes(targetId);
+
+//   try {
+//     await request(isBlocked ? 'chat.unblockUser' : 'chat.blockUser', { blockedId: targetId });
+
+//     if (isBlocked) {
+//       // رفع الحظر — شيل من الليستة واحفظ
+//       persistBlockedUsers(blockedUsers.filter((id) => id !== targetId));
+//       if (targetId === receiverId) {
+//         setIBlockedHim(false);
+//         localStorage.removeItem(`blocked_${targetId}`);
+//       }
+//     } else {
+//       // حظر — ضيف للّيستة واحفظ
+//       persistBlockedUsers([...blockedUsers, targetId]);
+//       if (targetId === receiverId) {
+//         setIBlockedHim(true);
+//         localStorage.setItem(`blocked_${targetId}`, 'true');
+//       }
+//     }
+
+//     setBlockSuccessAction(isBlocked ? 'unblock' : 'block');
+//     setShowBlockSuccess(true);
+//   } catch (e: any) {
+//     toast.error(`فشل ${isBlocked ? 'رفع الحظر' : 'الحظر'}${e?.message ? `: ${e.message}` : ''}`);
+//   } finally {
+//     setIsBlocking(false);
+//     setBlockConfirmVisible(false);
+//     setBlockTarget(null);
+//   }
+// }, [blockTarget, blockedUsers, receiverId, request, persistBlockedUsers]);
 const handleConfirmBlock = useCallback(async () => {
   if (!blockTarget) return;
   setIsBlocking(true);
   const targetId = blockTarget.id;
-  const isBlocked = blockedUsers.includes(targetId);
+  const wasBlocked = blockedUsers.includes(targetId);
 
   try {
-    await request(isBlocked ? 'chat.unblockUser' : 'chat.blockUser', { blockedId: targetId });
+    await request(wasBlocked ? 'chat.unblockUser' : 'chat.blockUser', { blockedId: targetId });
 
-    if (isBlocked) {
-      // رفع الحظر — شيل من الليستة واحفظ
-      persistBlockedUsers(blockedUsers.filter((id) => id !== targetId));
-      if (targetId === receiverId) {
-        setIBlockedHim(false);
-        localStorage.removeItem(`blocked_${targetId}`);
-      }
-    } else {
-      // حظر — ضيف للّيستة واحفظ
-      persistBlockedUsers([...blockedUsers, targetId]);
-      if (targetId === receiverId) {
-        setIBlockedHim(true);
-        localStorage.setItem(`blocked_${targetId}`, 'true');
-      }
-    }
+    persistBlockedUsers(
+      wasBlocked
+        ? blockedUsers.filter((id) => id !== targetId)
+        : [...blockedUsers, targetId]
+    );
 
-    setBlockSuccessAction(isBlocked ? 'unblock' : 'block');
+    setBlockSuccessAction(wasBlocked ? 'unblock' : 'block');
     setShowBlockSuccess(true);
   } catch (e: any) {
-    toast.error(`فشل ${isBlocked ? 'رفع الحظر' : 'الحظر'}${e?.message ? `: ${e.message}` : ''}`);
+    toast.error(`فشل ${wasBlocked ? 'رفع الحظر' : 'الحظر'}${e?.message ? `: ${e.message}` : ''}`);
   } finally {
     setIsBlocking(false);
     setBlockConfirmVisible(false);
     setBlockTarget(null);
   }
-}, [blockTarget, blockedUsers, receiverId, request, persistBlockedUsers]);
+}, [blockTarget, blockedUsers, request, persistBlockedUsers]);
   // ================= إلغاء الحظر =================
  
 const handleCancelBlock = useCallback(() => {
@@ -3104,7 +3236,8 @@ const handleCancelBlock = useCallback(() => {
 
   // ================= تجميع الصور المتتالية (ستاك) =================
 const groupedMessages = useMemo(() => {
-  const GROUP_WINDOW_MS = 15000;
+  // const GROUP_WINDOW_MS = 15000;
+  const GROUP_WINDOW_MS = 30000;
   const out: { main: Message; group: Message[] }[] = [];
 
   for (const msg of messages) {
@@ -3365,15 +3498,15 @@ const handleRemoveMember = useCallback((member: any) => {
   }, [audioUrl]);
 
   // ================= التحقق من الحظر =================
-  useEffect(() => {
-    if (!receiverId) return;
-    const blocked = localStorage.getItem(`blocked_${receiverId}`);
-    if (blocked === 'true') {
-      setIBlockedHim(true);
-    } else {
-      setIBlockedHim(false);
-    }
-  }, [receiverId]);
+  // useEffect(() => {
+  //   if (!receiverId) return;
+  //   const blocked = localStorage.getItem(`blocked_${receiverId}`);
+  //   if (blocked === 'true') {
+  //     setIBlockedHim(true);
+  //   } else {
+  //     setIBlockedHim(false);
+  //   }
+  // }, [receiverId]);
 
 
     const replyToRequest = async (reply: 'accept' | 'deny' | 'block') => {
@@ -3918,7 +4051,28 @@ const handleRemoveMember = useCallback((member: any) => {
                         }}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <button
+                        {/* <button
+                          onClick={() => {
+                            setShowSettingsMenu(false);
+                            setShowGroupDetails(false);
+                            handleBlockUser();
+                          }}
+                          className="w-full px-2 py-3 text-sm hover:bg-[#FFFFFF] flex items-center justify-between gap-2 rounded-t-[8px] transition"
+                          style={{
+                            borderBottom: '0.33px solid #3C3C434D',
+                          }}
+                        >
+                          <span className="font-semibold text-[15px] text-black">
+                            {isUserCurrentlyBlocked ? 'رفع الحظر' : 'حظر'}
+                          </span>
+                          <img
+                            src="/imgs/block.svg"
+                            alt={isUserCurrentlyBlocked ? "رفع الحظر" : "حظر"}
+                            className="w-4 h-4"
+                          />
+                        </button> */}
+
+                                                <button
                           onClick={() => {
                             setShowSettingsMenu(false);
                             setShowGroupDetails(false);
@@ -6119,7 +6273,7 @@ groupMessages={group.length > 1 ? group : undefined}
     </div>
   </div>
 )}
-      {viewOnceMedia && (
+      {/* {viewOnceMedia && (
         <div
           className="fixed inset-0 z-[9999999] bg-black/90 flex items-center justify-center p-4"
           onContextMenu={(e) => e.preventDefault()}
@@ -6157,7 +6311,20 @@ groupMessages={group.length > 1 ? group : undefined}
             />
           )}
         </div>
-      )}
+      )} */}
+
+      {viewOnceMedia && (
+  <ImageViewer
+    readOnly
+    viewOnce
+    mediaType={viewOnceMedia.type === 'video' ? 'video' : 'image'}
+    images={[viewOnceMedia.src]}
+    currentIndex={0}
+    onClose={() => setViewOnceMedia(null)}
+    onNext={() => {}}
+    onPrev={() => {}}
+  />
+)}
 
       <DocumentModal
         isOpen={showDocModal}
