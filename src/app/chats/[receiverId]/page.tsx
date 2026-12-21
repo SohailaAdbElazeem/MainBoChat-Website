@@ -6,7 +6,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
-import { useParams } from "next/navigation";
+// import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import wsService from "@/lib/websocketService";
 import { useSocket } from "../_components/hooks/useSocket";
 import { TypingBubble } from "../_components/TypingBubble";
@@ -716,6 +717,7 @@ export default function ChatPage() {
   const [isDeleting, setIsDeleting] = useState(false);
     // ================= Delete Message Modal states =================
   const [deleteMessageConfirm, setDeleteMessageConfirm] = useState<Message | null>(null);
+  const [deleteTargets, setDeleteTargets] = useState<Message[]>([]);
   const [isDeletingMessage, setIsDeletingMessage] = useState(false);
   const [deleteScope, setDeleteScope] = useState<'me' | 'everyone'>('me');
    // ================= Leave Group Modal states =================
@@ -806,6 +808,10 @@ const [isSavingEdit, setIsSavingEdit] = useState(false);
 
    if (out.message == null && out.text != null) out = { ...out, message: out.text };
    if (!out.sender) out = { ...out, sender: out.senderId ?? out.userId ?? out.from };
+
+      if (out.deleted === true || out.isDeleted === true || out.deletedForEveryone === true) {
+     out = { ...out, _deleted: true };
+   }
 
   if (out.replyTo && typeof out.replyTo === 'string') {
     const orig = all.find((x) => x._id === out.replyTo);
@@ -990,6 +996,14 @@ const jumpToMessage = useCallback((messageId: string) => {
 }, [messages, myId]);
 
 
+  const targetMsgId = useSearchParams().get('msg');
+
+  useEffect(() => {
+    if (!targetMsgId || !messages.some((m) => m._id === targetMsgId)) return;
+    const timer = setTimeout(() => jumpToMessage(targetMsgId), 600);
+    return () => clearTimeout(timer);
+  }, [targetMsgId, messages.length]);
+  
   const handleReply = useCallback((message: Message) => {
     setReplyTo(message);
     const input = document.querySelector('input[type="text"]');
@@ -1035,37 +1049,83 @@ const jumpToMessage = useCallback((messageId: string) => {
     }
   }, [request, openingViewOnceId, markViewed]);
       // ================= فتح مودال حذف الرسالة =================
-  const handleDeleteMessage = useCallback((message: Message) => {
-    setDeleteMessageConfirm(message);
-    setDeleteScope('me'); // افتراضي: حذف لي فقط
-  }, []);
+  // const handleDeleteMessage = useCallback((message: Message) => {
+  //   setDeleteMessageConfirm(message);
+  //   setDeleteScope('me'); // افتراضي: حذف لي فقط
+  // }, []);
 
 
-    const confirmDeleteMessage = useCallback(async () => {
-    if (!deleteMessageConfirm) return;
-    setIsDeletingMessage(true);
-    const id = deleteMessageConfirm._id;
-    try {
-      if (isGroupRef.current) {
-        await request('group.deleteMessage', { messageId: id }); // دايمًا للجميع
-        setMessages((prev) => prev.map((m) => (m._id === id ? ({ ...m, _deleted: true } as any) : m)));
-      } else {
-        await request('chat.deleteMessage', { messageId: id, scope: deleteScope, otherUserId: receiverId });
-        setMessages((prev) =>
-          deleteScope === 'me'
-            ? prev.filter((m) => m._id !== id)
-            : prev.map((m) => (m._id === id ? ({ ...m, _deleted: true } as any) : m))
-        );
+  //   const confirmDeleteMessage = useCallback(async () => {
+  //   if (!deleteMessageConfirm) return;
+  //   setIsDeletingMessage(true);
+  //   const id = deleteMessageConfirm._id;
+  //   try {
+  //     if (isGroupRef.current) {
+  //       await request('group.deleteMessage', { messageId: id }); // دايمًا للجميع
+  //       setMessages((prev) => prev.map((m) => (m._id === id ? ({ ...m, _deleted: true } as any) : m)));
+  //     } else {
+  //       await request('chat.deleteMessage', { messageId: id, scope: deleteScope, otherUserId: receiverId });
+  //       setMessages((prev) =>
+  //         deleteScope === 'me'
+  //           ? prev.filter((m) => m._id !== id)
+  //           : prev.map((m) => (m._id === id ? ({ ...m, _deleted: true } as any) : m))
+  //       );
+  //     }
+  //     toast.success(deleteScope === 'everyone' || isGroupRef.current ? 'تمت إزالة الرسالة للجميع' : 'تم حذف الرسالة');
+  //     setDeleteMessageConfirm(null);
+  //   } catch (e: any) {
+  //     toast.error(`فشل حذف الرسالة${e?.message ? `: ${e.message}` : ''}`);
+  //   } finally {
+  //     setIsDeletingMessage(false);
+  //   }
+  // }, [deleteMessageConfirm, deleteScope, receiverId, request]);
+
+  const handleDeleteMessage = useCallback((message: Message, group?: Message[]) => {
+  setDeleteMessageConfirm(message);
+  setDeleteTargets(group?.length ? group : [message]);
+  setDeleteScope('me');
+}, []);
+
+const confirmDeleteMessage = useCallback(async () => {
+  if (!deleteMessageConfirm) return;
+  setIsDeletingMessage(true);
+  const asGroup = isGroupRef.current;
+  const forEveryone = asGroup || deleteScope === 'everyone';
+
+  try {
+    for (const { _id: id } of deleteTargets) {
+      const isLocal = id.startsWith('tmp-');
+
+      // if (!isLocal) {
+      //   if (asGroup) {
+      //     await request('group.deleteMessage', { messageId: id });
+      //   } else {
+      //     await request('chat.deleteMessage', { messageId: id, scope: deleteScope, otherUserId: receiverId });
+      //   }
+      // }
+
+            if (!isLocal) {
+        const res = asGroup
+          ? await request('group.deleteMessage', { messageId: id })
+          : await request('chat.deleteMessage', { messageId: id, scope: deleteScope, otherUserId: receiverId });
+        console.log('DELETE', { id, scope: deleteScope, res });
       }
-      toast.success(deleteScope === 'everyone' || isGroupRef.current ? 'تمت إزالة الرسالة للجميع' : 'تم حذف الرسالة');
-      setDeleteMessageConfirm(null);
-    } catch (e: any) {
-      toast.error(`فشل حذف الرسالة${e?.message ? `: ${e.message}` : ''}`);
-    } finally {
-      setIsDeletingMessage(false);
-    }
-  }, [deleteMessageConfirm, deleteScope, receiverId, request]);
 
+      setMessages((prev) =>
+        isLocal || !forEveryone
+          ? prev.filter((m) => m._id !== id)
+          : prev.map((m) => (m._id === id ? ({ ...m, _deleted: true } as any) : m))
+      );
+    }
+    toast.success(forEveryone ? 'تمت إزالة الرسالة للجميع' : 'تم حذف الرسالة');
+    setDeleteMessageConfirm(null);
+  } catch (e: any) {
+    console.error('DELETE ERROR', e);
+    toast.error(`فشل حذف الرسالة${e?.message ? `: ${e.message}` : ''}`);
+  } finally {
+    setIsDeletingMessage(false);
+  }
+}, [deleteMessageConfirm, deleteTargets, deleteScope, receiverId, request]);
   // ================= إغلاق المودال =================
   const cancelDeleteMessage = useCallback(() => {
     if (isDeletingMessage) return;
@@ -2225,6 +2285,7 @@ const handleSendLocation = useCallback(async (lat: number, lng: number) => {
             new Date(a.timestamp || a.createdAt || 0).getTime() -
             new Date(b.timestamp || b.createdAt || 0).getTime()
         );
+       console.log('HISTORY', JSON.stringify(list.slice(-5), null, 2));
         // setMessages(list.map((m) => normalizeMsg(m, list)));
       setMessages(
         list.map((m) => {
@@ -4568,7 +4629,8 @@ groupMessages={group.length > 1 ? group : undefined}
   onEdit={startEditingMessage}
   onReply={handleReply}
   onTranslate={handleTranslate}
-  onDelete={handleDeleteMessage}
+  // onDelete={handleDeleteMessage}
+  onDelete={() => handleDeleteMessage(m, group)}
   onJumpToMessage={jumpToMessage}
     onOpenViewOnce={handleOpenViewOnce}
   openingViewOnceId={openingViewOnceId}
@@ -4941,7 +5003,7 @@ groupMessages={group.length > 1 ? group : undefined}
 </button>
 
 
-<button
+{/* <button
   type="button"
   onClick={handleSendMyLocation}
   className="w-full flex items-center justify-between px-4 py-3 hover:bg-white/50 transition-all duration-200"
@@ -4953,8 +5015,26 @@ groupMessages={group.length > 1 ? group : undefined}
   <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center flex-shrink-0 shadow-sm">
     <img src="/imgs/location.svg" alt="الموقع" style={{ width: 20, height: 20 }} />
   </div>
-</button>
+</button> */}
 
+<button
+  type="button"
+  onClick={handleSendMyLocation}
+  className="w-full flex items-center justify-between px-4 py-3 hover:bg-white/50 transition-all duration-200"
+  style={{ borderTop: '1px solid rgba(60,60,67,0.1)' }}
+>
+  <span style={{ fontFamily: 'Cairo, sans-serif', fontWeight: 600, fontSize: '15px', color: '#000' }}>
+    الموقع
+  </span>
+  <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center flex-shrink-0 shadow-sm">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path
+        d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"
+        fill="#000"
+      />
+    </svg>
+  </div>
+</button>
                 </div>
               )}
             </div>
