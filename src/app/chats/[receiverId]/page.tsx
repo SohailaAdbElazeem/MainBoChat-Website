@@ -25,6 +25,7 @@ import { motion } from 'framer-motion';
 import { Search } from 'lucide-react';
 import DocumentModal from '../_components/DocumentModal';
 import MediaModal from '../_components/MediaModal';
+ import { getPdfInfo } from '../_components/utils/pdfInfo';
 
 const BLOCKED_STORAGE_KEY = 'blocked_users_v1';
 
@@ -611,6 +612,33 @@ const compressImage = (
     };
     img.src = url;
   });
+
+  // ================= Helper: عدد صفحات الـ PDF + معاينة أول صفحة =================
+// const getPdfInfo = async (
+//   file: File
+// ): Promise<{ pageCount: number; thumbnail: string | null } | null> => {
+//   try {
+//     const pdfjs: any = await import('pdfjs-dist');
+//     pdfjs.GlobalWorkerOptions.workerSrc =
+//       `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.mjs`;
+
+//     const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+//     const page = await pdf.getPage(1);
+//     const base = page.getViewport({ scale: 1 });
+//     const viewport = page.getViewport({ scale: 600 / base.width });
+
+//     const canvas = document.createElement('canvas');
+//     canvas.width = viewport.width;
+//     canvas.height = viewport.height;
+//     await page.render({ canvasContext: canvas.getContext('2d')!, viewport }).promise;
+
+//     return { pageCount: pdf.numPages, thumbnail: canvas.toDataURL('image/jpeg', 0.7) };
+//   } catch (e) {
+//     console.warn('pdf info failed', e);
+//     return null;
+//   }
+// };
+
 export default function ChatPage() {
     console.log('ChatPage render v2');
   const params = useParams();
@@ -2231,7 +2259,8 @@ const handleSendLocation = useCallback(async (lat: number, lng: number) => {
     if (!showScrollDown) {
       bottomRef.current?.scrollIntoView({ behavior: "smooth" });
     }
-  }, [messages, showScrollDown]);
+  // }, [messages, showScrollDown]);
+    }, [messages, showScrollDown, remoteTyping]);
 
   // ================= Audio recording =================
   const drawWave = useCallback(() => {
@@ -2450,6 +2479,11 @@ const handleSendLocation = useCallback(async (lat: number, lng: number) => {
             m._id === tempMsg._id
               ? ({
                   ...saved,
+                  fileName: (saved as any).fileName ?? (tempMsg as any).fileName,
+                  fileSize: (saved as any).fileSize ?? (tempMsg as any).fileSize,
+                  pageCount: (saved as any).pageCount ?? (tempMsg as any).pageCount,
+                  thumbnail: (saved as any).thumbnail ?? (tempMsg as any).thumbnail,
+
                    ...(caption && !saved.message ? { message: caption } : {}), 
                   ...(viewOnce ? { viewOnce: true } : {}),
                   uploadProgress: undefined,
@@ -2592,7 +2626,10 @@ const sendImageFile = useCallback(async (file: File, opts?: { viewOnce?: boolean
     else if (['xls', 'xlsx'].includes(fileExtension)) fileType = 'excel';
     else if (['ppt', 'pptx'].includes(fileExtension)) fileType = 'powerpoint';
     else if (['txt'].includes(fileExtension)) fileType = 'text';
+    // else if (['zip', 'rar', '7z'].includes(fileExtension)) fileType = 'archive';
     else if (['zip', 'rar', '7z'].includes(fileExtension)) fileType = 'archive';
+
+    const pdfInfo = fileExtension === 'pdf' ? await getPdfInfo(file) : null;
 
     const tempMsg: Message = {
       _id: `tmp-file-${Date.now()}-${Math.random()}`,
@@ -2604,6 +2641,8 @@ const sendImageFile = useCallback(async (file: File, opts?: { viewOnce?: boolean
       // viewOnce: !!opts?.viewOnce,
             // message: opts?.viewOnce ? '' : (caption || file.name),
               message: opts?.viewOnce ? '' : caption,   // كان caption || file.name
+      pageCount: pdfInfo?.pageCount,
+      thumbnail: pdfInfo?.thumbnail,
 
       viewOnce: !!opts?.viewOnce,
       media: file,
@@ -2997,14 +3036,42 @@ const handleSendMedia = ({ viewOnceIndexes }: { viewOnceIndexes: number[] }) => 
     };
   }, [pendingImages]);
 
-  // ================= Handle send sticker =================
+  // ================= Handle send sticker ================
   const handleSendSticker = useCallback(async (stickerUrl: string) => {
+  const effMy = myIdRef.current;
+  const effRec = receiverIdRef.current;
+  if (!effMy || !effRec) return;
+
+  try {
     const res = await fetch(stickerUrl);
     const blob = await res.blob();
-    const file = new File([blob], `sticker-${Date.now()}.png`, { type: "image/png" });
-    sendImageFile(file);
-  }, [sendImageFile]);
+    const mimetype = blob.type || 'image/png';
+    const ext = mimetype.includes('webp') ? 'webp' : mimetype.includes('gif') ? 'gif' : 'png';
+    const file = new File([blob], `sticker-${Date.now()}.${ext}`, { type: mimetype });
 
+    const tempMsg = {
+      _id: `tmp-sticker-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      sender: effMy,
+      ...(isGroupRef.current ? { groupId: effRec } : { receiver: effRec }),
+      timestamp: new Date().toISOString(),
+      type: 'sticker',
+      message: '',
+      media: file,
+      _optimistic: true,
+    } as any as Message;
+
+    await uploadMedia({
+      file,
+      fileName: file.name,
+      mimetype,
+      type: 'sticker',
+      tempMsg,
+    });
+  } catch (e) {
+    console.error('sticker send failed', e);
+    toast.error('تعذر إرسال الملصق');
+  }
+}, [uploadMedia]);
  
   // ================= فتح مودال الحظر =================
  
@@ -4553,7 +4620,13 @@ groupMessages={group.length > 1 ? group : undefined}
 }}
 />
           ))}
-          {remoteTyping && <TypingBubble mine={false} />}
+          {/* {remoteTyping && <TypingBubble mine={false} />} */}
+          {remoteTyping && (
+            <TypingBubble
+              mine={false}
+              avatar={isGroup ? '/imgs/user.png' : receiverData?.img}
+            />
+          )}
           <div ref={bottomRef} />
         </div>
       )}

@@ -704,11 +704,35 @@ export default function ChatList({
                             )}
                         </div>
                       </div>
-                      <div className="text-sm text-[#B4B4B9] truncate max-w-[120px] overflow-hidden">
+                      {/* <div className="text-sm text-[#B4B4B9] truncate max-w-[120px] overflow-hidden">
                         {chat.typing
                           ? 'يكتب الان ...'
                           : chat.lastMessage?.message || ''}
-                      </div>
+                      </div> */}
+
+                      {chat.typing ? (
+  <div
+    dir="rtl"
+    className="truncate max-w-[120px] overflow-hidden"
+    style={{
+      fontFamily: 'Cairo, sans-serif',
+      fontWeight: 400,
+      fontStyle: 'normal',
+      fontSize: 15,
+      lineHeight: '100%',
+      letterSpacing: '0%',
+      verticalAlign: 'middle',
+      color: '#D72229',
+      textAlign: 'left',
+    }}
+  >
+    يكتب الان ...
+  </div>
+) : (
+  <div className="text-sm text-[#B4B4B9] truncate max-w-[120px] overflow-hidden">
+    {chat.lastMessage?.message || ''}
+  </div>
+)}
                     </div>
                   </div>
 

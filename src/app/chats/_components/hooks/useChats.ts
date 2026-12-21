@@ -155,8 +155,11 @@ export function useChats({ myUserId }: UseChatsProps) {
     });
 
     // كتابة (خاص)
+    // const offTyping = wsService.on('chat.typing', (data) => {
+    //   const sender = data?.sender || data?.actorId;
     const offTyping = wsService.on('chat.typing', (data) => {
-      const sender = data?.sender || data?.actorId;
+  console.log('[LIST] chat.typing received:', data, 'myUserId:', myUserId);
+  const sender = data?.sender || data?.actorId;
       if (!sender || (data?.receiver && data.receiver !== myUserId)) return;
       setTyping(sender);
     });

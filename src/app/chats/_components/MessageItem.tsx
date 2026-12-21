@@ -9,9 +9,9 @@ import VoicePlayer from "./VoicePlayer";
 import { MessageMenu } from "./MessageMenu";
 import "../css/custom.css";
 import wsService from "@/lib/websocketService";
-// import LocationBubble, { getLocation } from "./LocationBubble";
 import LocationBubble, { getLocation } from "./LocationBubble";
 import VideoBubble from "./VideoBubble";
+import { getPdfInfo, PdfInfo } from "./utils/pdfInfo";
 
 // ================= دوال مساعدة للملفات =================
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "https://bo-chat.space";
@@ -257,6 +257,27 @@ const captionText =
   (Array.isArray((m as any).seenBy) && (m as any).seenBy.length > 0);
   const isThird = (index + 1) % 2 === 0;
   const mediaUrl = useMediaUrl(m.media ?? (m as any).fileData);
+
+    // لو الـ PDF راجع من السيرفر من غير عدد صفحات/معاينة، نحسبهم من الرابط
+  const [pdfInfo, setPdfInfo] = useState<PdfInfo | null>(null);
+  const isPdfMsg =
+    m.type === 'pdf' || /\.pdf$/i.test((m as any).fileName || '');
+  const needsPdfInfo =
+    isPdfMsg &&
+    !m._deleted &&
+    !!mediaUrl &&
+    !((m as any).pageCount && (m as any).thumbnail);
+
+  useEffect(() => {
+    if (!needsPdfInfo || !mediaUrl) return;
+    let cancelled = false;
+    getPdfInfo(mediaUrl).then((info) => {
+      if (!cancelled && info) setPdfInfo(info);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsPdfInfo, mediaUrl]);
 
   const videoUrls = useMemo(() => {
   const media = m.media ?? (m as any).fileData;
@@ -648,7 +669,8 @@ const getFileTypeLabel = (
     ppt: 'PPT', pptx: 'PPT',
     txt: 'TXT',
     zip: 'ZIP', rar: 'ZIP', '7z': 'ZIP',
-    png: 'IMG', jpg: 'IMG', jpeg: 'IMG', gif: 'IMG', webp: 'IMG',
+    // png: 'IMG', jpg: 'IMG', jpeg: 'IMG', gif: 'IMG', webp: 'IMG',
+        jpeg: 'JPG',
   };
 
   const ext = extractExt(fileName) || extractExt(fileUrl);
@@ -706,6 +728,16 @@ const getUploadedFileName = (
   return fallbackLabel;
 };
 
+// يقطع الاسم من النص ويسيب الامتداد: 19298324-2819... .jpg
+const truncateMiddle = (name: string, max = 24): string => {
+  if (name.length <= max) return name;
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 ? name.slice(dot) : '';
+  const base = dot > 0 ? name.slice(0, dot) : name;
+  const keep = Math.max(6, max - ext.length - 3);
+  return `${base.slice(0, keep)}...${ext}`;
+};
+
 const renderFileMessage = () => {
   const fileUrl = mediaUrl || '';
 
@@ -723,10 +755,14 @@ const renderFileMessage = () => {
   const fileSize = m.fileSize || 0;
   const fileExtension = fileTypeLabel;
 
-  const pages = (m as any).pageCount as number | undefined;
+  // const pages = (m as any).pageCount as number | undefined;
+  // const thumb = (m as any).thumbnail
+  //   ? resolveMediaItem((m as any).thumbnail)
+  //   : null;
+    const pages = ((m as any).pageCount ?? pdfInfo?.pageCount) as number | undefined;
   const thumb = (m as any).thumbnail
     ? resolveMediaItem((m as any).thumbnail)
-    : null;
+    : pdfInfo?.thumbnail || null;
 
   const cardBg = mine ? '#D72229' : '#F3F5FF';
   const titleColor = mine ? '#FFFFFF' : '#D72229';
@@ -740,7 +776,8 @@ const renderFileMessage = () => {
   const detailsParts = [
     fileExtension,                         // PDF
     formatFileSize(fileSize),              // 40 م.ب
-    pages ? `${pages} صفحات` : null,       // 10 صفحات (لو موجود)
+    // pages ? `${pages} صفحات` : null,       // 10 صفحات (لو موجود)
+        pages ? (pages === 1 ? 'صفحة واحدة' : pages === 2 ? 'صفحتان' : `${pages} ${pages <= 10 ? 'صفحات' : 'صفحة'}`) : null,
   ].filter(Boolean);
 
   return (
@@ -826,7 +863,8 @@ const renderFileMessage = () => {
                 textAlign: 'right',
               }}
             >
-              {fileName}
+              {truncateMiddle(fileName)}
+              {/* {fileName} */}
             </div>
 
             {/* التفاصيل: النوع - الحجم - الصفحات */}
@@ -1384,34 +1422,38 @@ const renderVideoMessage = () => {
 
   // ================= عرض الملصق =================
   const renderStickerMessage = () => {
-    if (!mediaUrl) return null;
+  if (!mediaUrl) return null;
+  const uploading = typeof m.uploadProgress === 'number';
 
-    return (
-       <div className={rowClass} style={rowStyle}>
-        <div
-          style={{ position: "relative", display: "inline-block" }}
-          onDoubleClick={() => handleLike()}
-        >
-          <img
-            src={mediaUrl}
-            style={{
-              maxWidth: "100%",
-              opacity: typeof m.uploadProgress === "number" ? 0.6 : 1,
-            }}
-            className="rounded-[18px] object-cover"
-            alt="sticker"
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            width={180}
-            height={230}
-          />
-          {renderTail(mine ? '#D72229' : '#F3F5FF')}
-        </div>
-        {renderLikeIcon(" brightness(90%) contrast(95%)")}
+  return (
+    <div className={rowClass} style={rowStyle}>
+      <div
+        style={{ position: 'relative', display: 'inline-block' }}
+        className={m._sendFailed ? 'opacity-60' : ''}
+        onDoubleClick={() => handleLike()}
+      >
+        <img
+          src={mediaUrl}
+          alt="sticker"
+          draggable={false}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          style={{
+            width: 120,
+            height: 120,
+            objectFit: 'contain',
+            display: 'block',
+            background: 'transparent',
+            opacity: uploading ? 0.6 : 1,
+          }}
+        />
+        {uploading && <UploadSpinner />}
       </div>
-    );
-  };
 
+      {renderLikeIcon()}
+    </div>
+  );
+};
  
     // ================= عرض الرسالة النصية =================
   const renderTextMessage = () => {
