@@ -10,8 +10,7 @@ import { useSocket } from './useSocket';
 
 interface UseChatsProps {
   myUserId: string;
-  // اتساب للتوافق مع الكود القديم، مش مستخدمين دلوقتي
-  apiBase?: string;
+   apiBase?: string;
   token?: string | null;
 }
 

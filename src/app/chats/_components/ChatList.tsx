@@ -92,35 +92,112 @@ export default function ChatList({
 
   const { openDropdown, setOpenDropdown, setRef } = useDropdown();
   // ================= البحث في الرسائل =================
-  const [messageResults, setMessageResults] = useState<any[]>([]);
+  // const [messageResults, setMessageResults] = useState<any[]>([]);
 
-  useEffect(() => {
-    const q = searchTerm.trim();
-    setMessageResults([]);
-    if (!q || !connected) return;
+  // useEffect(() => {
+  //   const q = searchTerm.trim();
+  //   setMessageResults([]);
+  //   if (!q || !connected) return;
 
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      try {
-        const res: any = await request('chat.searchMessage', { text: q });
-        console.log('SEARCH', res);
-        if (!cancelled) setMessageResults(res?.items || []);
-      } catch (e) {
-        console.error('search failed', e);
-      }
-    }, 400);
+  //   let cancelled = false;
+  //   const timer = setTimeout(async () => {
+  //     try {
+  //       const res: any = await request('chat.searchMessage', { text: q });
+  //       console.log('SEARCH', res);
+  //       // if (!cancelled) setMessageResults(res?.items || []);
+  //               if (!cancelled) setMessageResults(res?.messages || res?.items || []);
+  //     } catch (e) {
+  //       console.error('search failed', e);
+  //     }
+  //   }, 400);
 
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [searchTerm, connected]); // eslint-disable-line react-hooks/exhaustive-deps
+  //   return () => {
+  //     cancelled = true;
+  //     clearTimeout(timer);
+  //   };
+  // }, [searchTerm, connected]); 
+
+  // ================= البحث في الرسائل =================
+// const [messageResults, setMessageResults] = useState<any[]>([]);
+// const [searchingMessages, setSearchingMessages] = useState(false);
+
+// useEffect(() => {
+//   const q = searchTerm.trim();
+//   setMessageResults([]);
+//   if (!q || !connected) return;
+
+//   let cancelled = false;
+//   setSearchingMessages(true);
+
+//   const timer = setTimeout(async () => {
+//     try {
+//       const res: any = await request('chat.searchMessage', {
+//         text: q,
+//         query: q,
+//         keyword: q,
+//         limit: 30,
+//       });
+//       console.log('SEARCH', res);
+
+//       // const msgs = res?.messages || res?.items || res?.data?.messages || [];
+//       const msgs = res?.response?.items || res?.items || [];
+
+//       if (!cancelled) setMessageResults(msgs);
+//     } catch (e) {
+//       console.error('search failed', e);
+//     } finally {
+//       if (!cancelled) setSearchingMessages(false);
+//     }
+//   }, 400);
+
+//   return () => {
+//     cancelled = true;
+//     clearTimeout(timer);
+//   };
+// }, [searchTerm, connected]); // eslint-disable-line react-hooks/exhaustive-deps
+
+// ================= البحث في الرسائل =================
+const [messageResults, setMessageResults] = useState<any[]>([]);
+const [searchingMessages, setSearchingMessages] = useState(false);
+
+useEffect(() => {
+  const q = searchTerm.trim();
+  setMessageResults([]);
+  if (!q || !connected) return;
+
+  let cancelled = false;
+  setSearchingMessages(true);
+
+  const timer = setTimeout(async () => {
+    try {
+      const res: any = await request('chat.searchMessage', { text: q });
+      console.log('SEARCH', res);
+
+      // السيرفر بيرجع response.items (مش response.messages)
+      // const msgs = res?.response?.items || res?.items || [];
+      const msgs = res?.items || [];
+
+      if (!cancelled) setMessageResults(msgs);
+    } catch (e) {
+      console.error('search failed', e);
+    } finally {
+      if (!cancelled) setSearchingMessages(false);
+    }
+  }, 400);
+
+  return () => {
+    cancelled = true;
+    clearTimeout(timer);
+  };
+}, [searchTerm, connected]); // eslint-disable-line react-hooks/exhaustive-deps
   // ================= Blocked Users  =================
-   const { isUserBlocked: isUserBlockedInitial } = useBlockedUsers({
-    apiBase,
-    token,
-  });
+  //  const { isUserBlocked: isUserBlockedInitial } = useBlockedUsers({
+  //   apiBase,
+  //   token,
+  // });
 
+  const { isUserBlocked: isUserBlockedInitial, blockUser, unblockUser } =
+  useBlockedUsers({ apiBase, token });
   const [blockOverrides, setBlockOverrides] = useState<Record<string, boolean>>(
     {}
   );
@@ -258,31 +335,55 @@ export default function ChatList({
   );
 
   // ================= Block User =================
+  // const handleBlockUser = async (chatId: string, chatName: string) => {
+  //   if (!connected) {
+  //     toast.error('السوكت غير متصل، حاول لاحقاً');
+  //     return;
+  //   }
+
+  //   const isBlocked = isUserBlocked(chatId);
+
+  //   try {
+  //     if (isBlocked) {
+  //       // chat.unblockUser
+  //       await request('chat.unblockUser', { blockedId: chatId });
+  //       setBlockOverrides((prev) => ({ ...prev, [chatId]: false }));
+  //       toast.success('تم رفع الحظر');
+  //     } else {
+  //       //  chat.blockUser
+  //       await request('chat.blockUser', { blockedId: chatId });
+  //       setBlockOverrides((prev) => ({ ...prev, [chatId]: true }));
+  //       toast.success('تم حظر المستخدم');
+  //     }
+  //   } catch (e: any) {
+  //     console.error('Block error:', e);
+  //     toast.error(`فشل: ${e?.message || 'حدث خطأ'}`);
+  //   }
+  // };
+
   const handleBlockUser = async (chatId: string, chatName: string) => {
-    if (!connected) {
-      toast.error('السوكت غير متصل، حاول لاحقاً');
-      return;
-    }
+  if (!connected) {
+    toast.error('السوكت غير متصل، حاول لاحقاً');
+    return;
+  }
 
-    const isBlocked = isUserBlocked(chatId);
+  const isBlocked = isUserBlocked(chatId);
 
-    try {
-      if (isBlocked) {
-        // chat.unblockUser
-        await request('chat.unblockUser', { blockedId: chatId });
-        setBlockOverrides((prev) => ({ ...prev, [chatId]: false }));
-        toast.success('تم رفع الحظر');
-      } else {
-        //  chat.blockUser
-        await request('chat.blockUser', { blockedId: chatId });
-        setBlockOverrides((prev) => ({ ...prev, [chatId]: true }));
-        toast.success('تم حظر المستخدم');
-      }
-    } catch (e: any) {
-      console.error('Block error:', e);
-      toast.error(`فشل: ${e?.message || 'حدث خطأ'}`);
+  try {
+    if (isBlocked) {
+      await unblockUser(chatId);
+      setBlockOverrides((prev) => ({ ...prev, [chatId]: false }));
+      toast.success('تم رفع الحظر');
+    } else {
+      await blockUser(chatId);
+      setBlockOverrides((prev) => ({ ...prev, [chatId]: true }));
+      toast.success('تم حظر المستخدم');
     }
-  };
+  } catch (e: any) {
+    console.error('Block error:', e);
+    toast.error(`فشل: ${e?.message || 'حدث خطأ'}`);
+  }
+};
 
   // ================= Archive / Favorite (WebSocket) =================
   const handleArchiveChat = async (chatId: string, chatType: string) => {
@@ -610,43 +711,90 @@ export default function ChatList({
         ) : (
           <div className="flex flex-col gap-1 overflow-y-auto flex-1 pb-24">
             {/* {searchedChats.length === 0 && ( */}
-                        {searchedChats.length === 0 && messageResults.length === 0 && (
-              <div className="text-center text-gray-500 py-10">
-                {searchTerm.trim() !== ''
-                  ? `لا توجد محادثات مع "${searchTerm}"`
-                  : 'لا توجد محادثات في هذا القسم'}
-              </div>
-            )}
-            {messageResults.length > 0 && (
-              <div className="px-3 pb-2 border-b" dir="rtl">
-                <p className="text-sm font-semibold text-[#D72229] mb-1">الرسائل</p>
-                {messageResults.slice(0, 10).map((msg: any) => {
-                  const otherId =
-                    msg.groupId ||
-                    (msg.sender === myUserId ? msg.receiver : msg.sender);
-                  const chat: any = chats.find(
-                    (c: any) => c.chatId === otherId || c.groupId === otherId
-                  );
+          {/* رسالة البحث الفاضية */}
+{searchTerm.trim() !== '' &&
+  searchedChats.length === 0 &&
+  messageResults.length === 0 &&
+  !searchingMessages && (
+    <div className="text-center text-gray-500 py-10">
+      لا توجد نتائج لـ &ldquo;{searchTerm}&rdquo;
+    </div>
+  )}
 
-                  return (
-                    <button
-                      key={msg._id}
-                      type="button"
-                      onClick={() => router.push(`/chats/${otherId}?msg=${msg._id}`)}
-                      className="w-full text-right py-2 px-2 rounded-lg hover:bg-gray-100"
-                    >
-                      <span className="block text-sm text-black">
-                        {chat?.name || msg.username || 'محادثة'}
-                      </span>
-                      <span className="block text-xs text-[#B4B4B9] truncate">
-                        {msg.message}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+{/* نتائج البحث في الرسائل — الشخص + الرسالة */}
+{searchTerm.trim() !== '' && messageResults.length > 0 && (
+  <div className="px-3 pb-2" dir="rtl">
+    <p className="text-sm font-semibold text-[#D72229] mb-2">
+      نتائج البحث في الرسائل ({messageResults.length})
+    </p>
 
+    {messageResults.map((msg: any) => {
+      const otherId =
+        msg.groupId ||
+        (msg.sender === myUserId ? msg.receiver : msg.sender) ||
+        msg.chatId;
+
+      const chat: any = chats.find(
+        (c: any) =>
+          c.chatId === otherId ||
+          c.groupId === otherId ||
+          c.userId === otherId
+      );
+
+      const name =
+        chat?.name ||
+        msg.username ||
+        msg.senderName ||
+        (msg.groupId ? 'مجموعة' : 'مستخدم');
+
+      const avatar =
+        chat?.userinfo?.img ||
+        chat?.avatar ||
+        msg.senderImg ||
+        '/imgs/user.png';
+
+      const text = msg.message || msg.text || msg.content || '(رسالة بدون نص)';
+      const time = msg.timestamp || msg.createdAt || '';
+
+      return (
+        <button
+          key={msg._id || msg.id}
+          type="button"
+          onClick={() => {
+            if (!otherId) return;
+            router.push(`/chats/${otherId}?msg=${msg._id || msg.id}`);
+          }}
+          className="w-full flex items-center gap-3 text-right py-2 px-2 rounded-lg hover:bg-gray-100 transition"
+        >
+          <img
+            src={avatar}
+            alt={name}
+            className="w-10 h-10 rounded-full object-cover flex-shrink-0"
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).src = '/imgs/user.png';
+            }}
+          />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-black truncate">
+                {name}
+              </span>
+              {time && (
+                <span className="text-[10px] text-gray-400 flex-shrink-0">
+                  {formatMessageTime(time)}
+                </span>
+              )}
+            </div>
+            <span className="block text-xs text-[#B4B4B9] truncate">
+              {text}
+            </span>
+          </div>
+        </button>
+      );
+    })}
+  </div>
+)}
+{/* ظوووووووووووووووووووووووووووووووووووو */}
             {searchedChats.map((chat) => {
               const isLastFromMe = chat.lastMessage?.sender === myUserId;
               // const isMessageSeen =
@@ -1091,7 +1239,7 @@ export default function ChatList({
         )}
 
         {/* ===== Create Group Modal ===== */}
-        <CreateGroupModal
+        {/* <CreateGroupModal
           isOpen={isCreateGroupOpen}
           onClose={() => setIsCreateGroupOpen(false)}
           apiBase={apiBase}
@@ -1102,7 +1250,20 @@ export default function ChatList({
             await fetchChats('all');
             router.push(`/chats/${groupId}`);
           }}
-        />
+        /> */}
+        <CreateGroupModal
+  isOpen={isCreateGroupOpen}
+  onClose={() => setIsCreateGroupOpen(false)}
+  // myUserId={myUserId}
+  // chats={chats}
+    apiBase={apiBase}
+  myUserId={myUserId}
+  chats={chats}
+  onSuccess={async (groupId) => {
+    await fetchChats('all');
+    router.push(`/chats/${groupId}`);
+  }}
+/>
       </div>
     </>
   );
