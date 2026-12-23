@@ -23,6 +23,8 @@ import { FilterType } from './types';
 
 import { useZegoCall } from '@/components/ZegoCallProvider';
  
+import GroupCluster from './components/GroupCluster';
+
 type Props = {
   userId?: string | null;
   apiBase: string;
@@ -865,7 +867,12 @@ useEffect(() => {
                     }}
                   >
                     {chat.isGroup ? (
-                      <GroupAvatar chat={chat} myUserId={myUserId} />
+                      // <GroupAvatar chat={chat} myUserId={myUserId} />
+                      <GroupCluster
+  members={(chat as any).memberAvatars || (chat as any).groupMembers || []}
+  total={(chat as any).membersCount}
+  size={60}
+/>
                     ) : (
                       <img
                         src={chat.userinfo?.img || '/imgs/user.png'}

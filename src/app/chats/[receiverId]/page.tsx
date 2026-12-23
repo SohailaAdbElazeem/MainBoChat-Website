@@ -18,7 +18,8 @@ import Loader from "@/components/Loader";
 import Stickers from "../_components/Stickers";
 import { useAuth } from "@/hooks/useAuth";
 import { useRouter } from "next/navigation";
-import { toast } from 'react-hot-toast';
+// import { toast } from 'react-hot-toast';
+import { toast } from '../_components/utils/notify';
 import { useZegoCall } from '@/components/ZegoCallProvider';
 import BlockConfirmModal from '../_components/BlockConfirmModal';
 import BlockSuccessModal from '../_components/BlockSuccessModal';
@@ -27,6 +28,7 @@ import { Search } from 'lucide-react';
 import DocumentModal from '../_components/DocumentModal';
 import MediaModal from '../_components/MediaModal';
  import { getPdfInfo } from '../_components/utils/pdfInfo';
+import GroupCluster from '../_components/components/GroupCluster';
 
 const BLOCKED_STORAGE_KEY = 'blocked_users_v1';
 
@@ -3685,10 +3687,11 @@ const handleRemoveMember = useCallback((member: any) => {
               className="cursor-pointer"
             >
               {isGroup ? (
-                renderGroupAvatar({
-                  groupMembers: groupMembers,
-                  members: groupMembers,
-                })
+                // renderGroupAvatar({
+                //   groupMembers: groupMembers,
+                //   members: groupMembers,
+                // })
+                <GroupCluster members={groupMembers} size={50} />
               ) : (
                 <img
                   src={receiverData?.img || "/imgs/user.png"}
@@ -3738,7 +3741,7 @@ const handleRemoveMember = useCallback((member: any) => {
                   </h2>
                 </div>
 
-                <div className="flex items-center justify-center gap-2 mb-4 overflow-x-auto pb-2">
+                {/* <div className="flex items-center justify-center gap-2 mb-4 overflow-x-auto pb-2">
                   {groupMembers.length >= 2 ? (
                     <div className="relative w-[80px] h-[80px] rounded-[21px] overflow-hidden flex-shrink-0">
                       <img
@@ -3848,8 +3851,11 @@ const handleRemoveMember = useCallback((member: any) => {
                       alt="avatar"
                     />
                   )}
-                </div>
+                </div> */}
 
+<div className="flex justify-center mb-3">
+  <GroupCluster members={groupMembers} size={90} />
+</div>
                 <div className="flex items-center justify-center gap-2 mb-0">
                   {editingField === 'name' ? (
                     <div className="flex items-center gap-2">
