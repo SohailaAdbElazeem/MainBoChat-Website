@@ -95,6 +95,16 @@ const translations = {
     likeError: "حدث خطأ أثناء الإعجاب",
     commentAdded: "تم إضافة التعليق",
     commentError: "حدث خطأ أثناء إرسال التعليق",
+
+    editPost: "تعديل الوصف",
+    deletePost: "حذف البوست",
+    confirmDelete: "متأكدة إنك عاوز  تحذف البوست؟",
+    save: "حفظ",
+    cancel: "إلغاء",
+    editSuccess: "تم تعديل البوست",
+    editError: "حصل خطأ أثناء التعديل",
+    deleteSuccess: "تم حذف البوست",
+    deleteError: "حصل خطأ أثناء الحذف",
     // الاتجاه
     dir: "rtl",
   },
@@ -176,6 +186,17 @@ const translations = {
     likeError: "An error occurred while liking",
     commentAdded: "Comment added",
     commentError: "Error sending comment",
+
+    editPost: "Edit description",
+    deletePost: "Delete post",
+    confirmDelete: "Are you sure you want to delete this post?",
+    save: "Save",
+    cancel: "Cancel",
+    editSuccess: "Post updated",
+    editError: "Failed to update post",
+    deleteSuccess: "Post deleted",
+    deleteError: "Failed to delete post",
+
     dir: "ltr",
   },
 };
@@ -228,7 +249,16 @@ export default function PostCard({ post }: { post: Post }) {
   );
   const [expanded, setExpanded] = useState(false);
   const [isLongText, setIsLongText] = useState(false);
-  const textRef = useRef<HTMLParagraphElement>(null);
+//    const textRef = useRef<HTMLParagraphElement>(null);
+// const [content, setContent] = useState(post.content || "");
+const textRef = useRef<HTMLDivElement>(null);
+const [savedText, setSavedText] = useState<string | null>(null);
+const content: any = savedText ?? post.content;
+const rawText: string =
+  savedText ??
+  (post as any).originalContent ??
+  (typeof post.content === "string" ? post.content : "");
+const [isEditing, setIsEditing] = useState(false);
   const [isHidden, setIsHidden] = useState(false);
   const commentCount = Array.isArray(post.comments) ? post.comments.length : 0;
   const sharesCount =
@@ -263,9 +293,16 @@ export default function PostCard({ post }: { post: Post }) {
   const [showOverlay, setShowOverlay] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const images = Array.isArray(post.image) ? post.image : [];
+  // const user = JSON.parse(localStorage.getItem("userData") || "null");
+  // const myUserId = user?._id;
+  const [myUserId, setMyUserId] = useState<string | undefined>();
+
+useEffect(() => {
   const user = JSON.parse(localStorage.getItem("userData") || "null");
-  const myUserId = user?._id;
-  const isPostOwner = post?.userid === myUserId;
+  setMyUserId(user?._id);
+}, []);
+  // const isPostOwner = post?.userid === myUserId;
+  const isPostOwner = !!myUserId && post?.userid === myUserId;
   const myUserImg =
     typeof window !== "undefined"
       ? localStorage.getItem("userimg")
@@ -314,16 +351,23 @@ export default function PostCard({ post }: { post: Post }) {
     }
   };
 
+  // useEffect(() => {
+  //   const el = textRef.current;
+  //   if (el) {
+  //     const computed = window.getComputedStyle(el);
+  //     const lineHeight = parseFloat(computed.lineHeight);
+  //     const height = el.scrollHeight;
+  //     const visibleHeight = lineHeight * 3;
+  //     setIsLongText(height > visibleHeight + 2);
+  //   }
+  // }, [post.content]);
   useEffect(() => {
-    const el = textRef.current;
-    if (el) {
-      const computed = window.getComputedStyle(el);
-      const lineHeight = parseFloat(computed.lineHeight);
-      const height = el.scrollHeight;
-      const visibleHeight = lineHeight * 3;
-      setIsLongText(height > visibleHeight + 2);
-    }
-  }, [post.content]);
+  const el = textRef.current;
+  if (el) {
+    const lineHeight = parseFloat(window.getComputedStyle(el).lineHeight);
+    setIsLongText(el.scrollHeight > lineHeight * 3 + 2);
+  }
+}, [content, isEditing]);
 
   const [showMenu, setShowMenu] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
@@ -633,7 +677,8 @@ export default function PostCard({ post }: { post: Post }) {
       setReplyToCommentId(null);
     } catch (err: any) {
       console.error("❌ SUBMIT REPLY ERROR:", err);
-      toast.error(err.message || t.replySent);
+      // toast.error(err.message || t.replySent);
+      toast.error(err.message || t.commentError);
     }
   };
 
@@ -738,9 +783,69 @@ export default function PostCard({ post }: { post: Post }) {
   // LIKES OVERLAY
   const [showLikesOverlay, setShowLikesOverlay] = useState(false);
 
+//   const [content, setContent] = useState(post.content || "");
+// const [isEditing, setIsEditing] = useState(false);
+const [editText, setEditText] = useState("");
+const [saving, setSaving] = useState(false);
+const [isDeleted, setIsDeleted] = useState(false);
+const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+const [deleting, setDeleting] = useState(false);
+
+// useEffect(() => {
+//   setContent(post.content || "");
+// }, [post.content]);
+
+// ⚠️ اتأكدي من الـ URL والـ method والـ body من الباك إند
+const handleEditPost = async () => {
+  if (!isPostOwner || !token || !editText.trim()) return;
+  setSaving(true);
+  try {
+    const res = await fetch("https://bo-chat.space/homepage/posts/EditPost", {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ postid: post._id, content: editText.trim() }),
+    });
+    if (!res.ok) throw new Error(`Edit failed: ${res.status}`);
+    // setContent(editText.trim());
+    setSavedText(editText.trim());
+    setIsEditing(false);
+    toast.success(t.editSuccess);
+  } catch (err) {
+    console.error("EDIT POST ERROR:", err);
+    toast.error(t.editError);
+  } finally {
+    setSaving(false);
+  }
+};
+
+const handleDeletePost = async () => {
+  if (!isPostOwner || !token) return;
+  setDeleting(true);
+  try {
+    const res = await fetch(
+      `https://bo-chat.space/homepage/posts/DeletePost/${post._id}`,
+      {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
+    if (!res.ok) throw new Error(`Delete failed: ${res.status}`);
+    toast.success(t.deleteSuccess);
+    setIsDeleted(true);
+  } catch (err) {
+    console.error("DELETE POST ERROR:", err);
+    toast.error(t.deleteError);
+  } finally {
+    setDeleting(false);
+  }
+};
   // ============================================================
   // 4. RENDER
   // ============================================================
+  if (isDeleted) return null;
   if (isHidden) {
     return (
       <article dir={t.dir} className={`${cardClass} relative`}>
@@ -755,35 +860,43 @@ export default function PostCard({ post }: { post: Post }) {
               {t.hiddenTitle}
             </p>
           </div>
-          <p
+          {/* <p
             className="text-black text-[14px] font-semibold font-cairo leading-[1.8] text-center max-w-[314px] self-center"
             style={{ verticalAlign: "middle" }}
           >
             {t.hiddenDesc1}
             <br />
             {t.hiddenDesc2}
-          </p>
-          <div className="flex justify-center gap-3 mt-2">
-            <button
-              onClick={() => {
-                if (typeof window !== "undefined" && post._id) {
-                  const hidden = JSON.parse(localStorage.getItem("hiddenPosts") || "[]");
-                  const updated = hidden.filter((id: string) => id !== post._id);
-                  localStorage.setItem("hiddenPosts", JSON.stringify(updated));
-                }
-                setIsHidden(false);
-              }}
-              className="w-[125px] h-[50px] rounded-[20px] bg-[#D72229] text-white font-semibold font-cairo text-[17px] leading-[100%] hover:bg-[#b91c22] transition shadow-sm flex items-center justify-center"
-            >
-              {t.undo}
-            </button>
-            <button
-              onClick={handleReport}
-              className="w-[182px] h-[50px] rounded-[20px] bg-white text-[#D72229] font-semibold font-cairo text-[17px] leading-[100%] border border-gray-200 hover:bg-gray-50 transition shadow-sm flex items-center justify-center"
-            >
-              {t.report}
-            </button>
-          </div>
+          </p> */}
+
+                    <p
+                className="text-black text-[14px] font-semibold font-cairo leading-[1.8] text-start max-w-[314px] self-center"
+              >
+                {t.hiddenDesc1}
+                <br />
+                {t.hiddenDesc2}
+              </p>
+        <div className="flex justify-center items-center gap-3 mt-2 w-full">
+  <button
+    onClick={() => {
+      if (typeof window !== "undefined" && post._id) {
+        const hidden = JSON.parse(localStorage.getItem("hiddenPosts") || "[]");
+        const updated = hidden.filter((id: string) => id !== post._id);
+        localStorage.setItem("hiddenPosts", JSON.stringify(updated));
+      }
+      setIsHidden(false);
+    }}
+    className="w-[125px] h-[50px] rounded-[20px] bg-[#D72229] text-white font-semibold font-cairo text-[17px] leading-[100%] hover:bg-[#b91c22] transition shadow-sm flex items-center justify-center"
+  >
+    {t.undo}
+  </button>
+  <button
+    onClick={handleReport}
+    className="w-[182px] h-[50px] rounded-[20px] bg-white text-[#D72229] font-semibold font-cairo text-[17px] leading-[100%] border border-gray-200 hover:bg-gray-50 transition shadow-sm flex items-center justify-center"
+  >
+    {t.report}
+  </button>
+</div>
         </div>
       </article>
     );
@@ -857,7 +970,7 @@ export default function PostCard({ post }: { post: Post }) {
       </header>
 
       {/* المحتوى */}
-      {post.content ? (
+      {/* {post.content ? (
         <div className="px-4">
           <p
             ref={textRef}
@@ -881,7 +994,66 @@ export default function PostCard({ post }: { post: Post }) {
             </button>
           )}
         </div>
-      ) : null}
+      ) : null} */}
+
+      {isEditing ? (
+  <div className="px-4 pb-3">
+    <textarea
+      value={editText}
+      onChange={(e) => setEditText(e.target.value)}
+      autoFocus
+      className="w-full min-h-[100px] p-3 rounded-[16px] bg-white border border-black/10 outline-none resize-none"
+    />
+    <div className="flex gap-2 mt-2">
+      <button
+        onClick={handleEditPost}
+        disabled={saving || !editText.trim()}
+        className="px-5 py-2 rounded-[14px] bg-[#D72229] text-white disabled:opacity-50"
+      >
+        {t.save}
+      </button>
+      <button
+        onClick={() => setIsEditing(false)}
+        disabled={saving}
+        className="px-5 py-2 rounded-[14px] bg-white border border-gray-200"
+      >
+        {t.cancel}
+      </button>
+    </div>
+  </div>
+) : content ? (
+  <div className="px-4">
+    {/* <p
+      ref={textRef}
+      className="leading-7 text-black/90 whitespace-pre-wrap break-words"
+      style={{
+        display: "-webkit-box",
+        WebkitBoxOrient: "vertical",
+        WebkitLineClamp: expanded ? "unset" : 3,
+        overflow: "hidden",
+      }}
+    >
+      {content}
+    </p> */}
+    <div
+  ref={textRef}
+  className="leading-7 text-black/90 whitespace-pre-wrap break-words"
+  style={{
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: expanded ? "unset" : 3,
+    overflow: "hidden",
+  }}
+>
+  {content}
+</div>
+    {isLongText && (
+      <button onClick={() => setExpanded(!expanded)} className="text-[#D72229] text-sm mt-1 mb-2">
+        {expanded ? t.hide : t.more}
+      </button>
+    )}
+  </div>
+) : null}
 
       {/* الصور */}
       {shouldShowImage && validImage ? (
@@ -1012,7 +1184,7 @@ export default function PostCard({ post }: { post: Post }) {
       </footer>
 
       {/* القائمة المنسدلة (dots) */}
-      {showMenu && (
+      {/* {showMenu && (
         <div className="absolute z-[9999]" style={{ top: "40px", left: "0px" }}>
           <div className="bg-[#000000]/15 rounded-[30px] shadow-xl backdrop-blur-xl p-4 w-[260px] flex flex-col gap-4">
             <button
@@ -1039,7 +1211,79 @@ export default function PostCard({ post }: { post: Post }) {
             </button>
           </div>
         </div>
+      )} */}
+
+      {showMenu && (
+  <div className="absolute z-[9999]" style={{ top: "40px", left: 0 }}>
+    <div className="bg-black/15 rounded-[30px] shadow-xl backdrop-blur-xl p-4 w-[280px] flex flex-col gap-4">
+      {isPostOwner ? (
+        <>
+          <button
+            onClick={() => {
+              // setEditText(content);
+              setEditText(rawText);
+              setIsEditing(true);
+              setShowMenu(false);
+            }}
+            className="w-full bg-white rounded-[20px] py-3 px-4 flex items-center gap-2"
+          >
+            <span className="h-8 w-8 bg-[#D8D8D8] flex items-center justify-center rounded-full">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="black">
+                <path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" />
+              </svg>
+            </span>
+            <span className="text-black">{t.editPost}</span>
+          </button>
+          <button
+            onClick={() => {
+              setShowDeleteConfirm(true);
+              setShowMenu(false);
+            }}
+            className="w-full bg-[#D72229] rounded-[20px] py-3 px-4 flex items-center gap-2"
+          >
+            <span className="h-8 w-8 bg-white flex items-center justify-center rounded-full">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="#D72229">
+                <path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
+              </svg>
+            </span>
+            <span className="text-white">{t.deletePost}</span>
+          </button>
+        </>
+      ) : (
+        <>
+          <button onClick={handleBlock} className="w-full bg-white rounded-[20px] py-3 px-4 flex items-center gap-2">
+            <span className="h-8 w-8 bg-[#D8D8D8] flex items-center justify-center rounded-full">
+              <img src="/icons/eye.svg" className="w-5 h-5 brightness-0" alt="" />
+            </span>
+            <span className="text-black">{t.dontShow}</span>
+          </button>
+          <button onClick={handleReport} className="w-full bg-white rounded-[20px] py-3 px-4 flex items-center gap-2">
+            <span className="h-8 w-8 bg-[#D8D8D8] flex items-center justify-center rounded-full">
+              <img src="/icons/flag.svg" className="w-4 h-4" alt="" />
+            </span>
+            <span className="text-black">{t.reportPost}</span>
+          </button>
+        </>
       )}
+    </div>
+  </div>
+)}
+
+{showDeleteConfirm && (
+  <div className="fixed inset-0 z-[100000] bg-black/30 flex items-center justify-center">
+    <div className="bg-white rounded-[25px] p-6 w-[90%] max-w-[360px] text-center">
+      <p className="font-semibold mb-4">{t.confirmDelete}</p>
+      <div className="flex justify-center gap-3">
+        <button onClick={handleDeletePost} disabled={deleting} className="px-6 py-3 rounded-[18px] bg-[#D72229] text-white disabled:opacity-50">
+          {t.deletePost}
+        </button>
+        <button onClick={() => setShowDeleteConfirm(false)} disabled={deleting} className="px-6 py-3 rounded-[18px] border border-gray-200">
+          {t.cancel}
+        </button>
+      </div>
+    </div>
+  </div>
+)}
 
       {/* أوفرلاي الصور */}
       {showOverlay && (
