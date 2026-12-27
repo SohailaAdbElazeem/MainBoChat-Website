@@ -366,7 +366,8 @@ const PostsFeed = ({ viewedUserId, lang = "ar" }: PostsFeedProps) => {
             };
             return (
               <div key={post._id} className="relative">
-                <PostCard post={modifiedPost} />
+                {/* <PostCard post={modifiedPost} /> */}
+                <PostCard post={post} />
               </div>
             );
           })}
@@ -381,7 +382,8 @@ const PostsFeed = ({ viewedUserId, lang = "ar" }: PostsFeedProps) => {
             };
             return (
               <div key={post._id} className="relative">
-                <PostCard post={modifiedPost} />
+                {/* <PostCard post={modifiedPost} /> */}
+                <PostCard post={post} />
               </div>
             );
           })}

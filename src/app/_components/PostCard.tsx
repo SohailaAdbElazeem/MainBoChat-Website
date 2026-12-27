@@ -5,14 +5,13 @@
 
 import { Post } from "@/types/types";
 import Link from "next/link";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import toast from "react-hot-toast";
 import FollowButton from "../profile/_components/FollowButton";
 import Loader from "@/components/Loader";
 import { useLoginModal } from "@/contexts/LoginModalContext";
 import { useTranslation } from "@/contexts/TranslationContext";
-// import toast from 'react-hot-toast';
-
+ 
 // ============================================================
 // 1. كائن الترجمات (كامل)
 // ============================================================
@@ -217,6 +216,120 @@ function parseDateFlexible(dateStr?: string | null): Date | null {
   return null;
 }
 
+const rankColor = (rank: number) => {
+  if (rank <= 3) return "#A86B2D";    
+  if (rank <= 20) return "#D72229";  
+  return "#000000";                  
+};
+
+ function PostText({ text, uiLang, hasImage }: { text: string; uiLang: string; hasImage: boolean }) {
+  const [translated, setTranslated] = useState("");
+  const [showTranslated, setShowTranslated] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState<string | null>(null);
+  const ref = useRef<HTMLParagraphElement>(null);
+
+  const shown = showTranslated ? translated : text;
+  const isAr = /[\u0600-\u06FF]/.test(shown);
+  const lines = !hasImage ? 3 : isAr ? 1 : 2;
+  const more = isAr ? "شوف الباقي" : "See more";
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const parent = el?.parentElement;
+    if (!el || !parent) return;
+
+    const measure = () => {
+      const box = el.cloneNode(false) as HTMLElement;
+      box.style.visibility = "hidden";
+      parent.appendChild(box);
+      box.textContent = "ا";
+      const max = box.offsetHeight * lines + 2; 
+      const fits = (value: string) => {
+        box.textContent = value;
+        return box.offsetHeight <= max;
+      };
+
+      if (fits(shown)) setCut(null);
+      else {
+        let low = 0;
+        let high = shown.length;
+        while (low < high) {
+          const mid = Math.ceil((low + high) / 2);
+          if (fits(`${shown.slice(0, mid)}... ${more}`)) low = mid;
+          else high = mid - 1;
+        }
+        setCut(shown.slice(0, low).trimEnd());
+      }
+      box.remove();
+    };
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(parent);
+    document.fonts.ready.then(measure);
+    return () => observer.disconnect();
+  }, [shown, lines, more]);
+
+  const toggleTranslate = async () => {
+    if (showTranslated || translated) return setShowTranslated(!showTranslated);
+    setLoading(true);
+    try {
+      const res = await fetch("https://bo-chat.space/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, to: isAr ? "en" : "ar" }),
+      });
+      if (!res.ok) throw new Error("Translation failed");
+      const data = await res.json();
+      const result = data.translatedText || data.text;
+      if (result) {
+        setTranslated(result);
+        setShowTranslated(true);
+      }
+    } catch (err) {
+      console.error("TRANSLATE ERROR:", err);
+      toast.error(uiLang === "en" ? "Translation failed" : "حصل خطأ أثناء الترجمة");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const label = loading
+    ? uiLang === "en" ? "Translating..." : "جاري الترجمة..."
+    : showTranslated
+    ? uiLang === "en" ? "Show original text" : "شوف الكلام الأصلي"
+    : uiLang === "en" ? "Translate" : "ترجمة هذا";
+
+  return (
+    <div dir={isAr ? "rtl" : "ltr"} className="w-full text-start font-semibold" style={{ fontFamily: "Cairo" }}>
+      <div>
+        <p
+          ref={ref}
+          className={`whitespace-pre-wrap break-words text-black/90 leading-[1.8] ${
+            hasImage ? "text-[13px]" : "text-[16px]"
+          }`}
+        >
+          {open || cut === null ? shown : `${cut}...`}
+          {cut !== null && (
+            <button onClick={() => setOpen(!open)} className="ms-1 font-semibold text-[#D72229]">
+              {open ? (isAr ? "إخفاء" : "Hide") : more}
+            </button>
+          )}
+        </p>
+      </div>
+
+      <button
+        onClick={toggleTranslate}
+        disabled={loading}
+        className="flex items-center gap-1 mt-1 text-[12px] text-[#D72229]"
+      >
+        <img src="/imgs/translateText.svg" alt="" className="w-[10] h-[10]" />
+        {label}
+      </button>
+    </div>
+  );
+}
 // ============================================================
 // 3. المكون الرئيسي
 // ============================================================
@@ -227,30 +340,37 @@ export default function PostCard({ post }: { post: Post }) {
 
   // ------ دوال الوقت المعتمدة على الترجمة (داخل المكون) ------
   const timeAgo = (dateStr?: string) => {
-    const d = parseDateFlexible(dateStr);
-    if (!d) return t.moment;
-    const now = new Date();
-    const diffSec = Math.floor((now.getTime() - d.getTime()) / 1000);
-    if (diffSec < 60) return t.moment;
-    const mins = Math.floor(diffSec / 60);
-    const hours = Math.floor(mins / 60);
-    const days = Math.floor(hours / 24);
-    const months = Math.floor(days / 30);
-    if (mins < 60) return `${mins} ${mins === 1 ? t.minute : t.minutes} ${t.ago}`;
-    if (hours < 24) return `${hours} ${hours === 1 ? t.hour : t.hours} ${t.ago}`;
-    if (days < 30) return `${days} ${days === 1 ? t.day : t.days} ${t.ago}`;
-    return `${months} ${months === 1 ? t.month : t.months} ${t.ago}`;
-  };
+  const d = parseDateFlexible(dateStr);
+  if (!d) return t.moment;
+  const sec = (Date.now() - d.getTime()) / 1000;
+  const units = [
+    [31536000, "y", "سنة", "سنتين", "سنوات"],
+    [2592000, "mo", "شهر", "شهرين", "أشهر"],
+    [604800, "w", "أسبوع", "أسبوعين", "أسابيع"],
+    [86400, "d", "يوم", "يومين", "أيام"],
+    [3600, "h", "ساعة", "ساعتين", "ساعات"],
+    [60, "m", "دقيقة", "دقيقتين", "دقائق"],
+  ] as const;
+  const unit = units.find(([size]) => sec >= size);
+  if (!unit) return t.moment;
+  const [size, short, one, two, many] = unit;
+  const n = Math.floor(sec / size);
+  if (language === "en") return `${n}${short} ago`;
+  if (n === 1) return `منذ ${one}`;
+  if (n === 2) return `منذ ${two}`;
+  return `منذ ${n} ${n <= 10 ? many : one}`;
+};
 
   // ------ باقي الـ States والـ Hooks ------
   const [liked, setLiked] = useState(false);
+  const [disliked, setDisliked] = useState(false);
+  const [dislikeCount, setDislikeCount] = useState<number>((post as any).dislikes?.length ?? 0);
   const [likeCount, setLikeCount] = useState(
     Array.isArray(post.likes) ? post.likes.length : 0
   );
   const [expanded, setExpanded] = useState(false);
   const [isLongText, setIsLongText] = useState(false);
-//    const textRef = useRef<HTMLParagraphElement>(null);
-// const [content, setContent] = useState(post.content || "");
+
 const textRef = useRef<HTMLDivElement>(null);
 const [savedText, setSavedText] = useState<string | null>(null);
 const content: any = savedText ?? post.content;
@@ -272,6 +392,10 @@ const [isEditing, setIsEditing] = useState(false);
   const imgW = firstImage?.width ? Number(firstImage.width) : 1080;
   const imgH = firstImage?.height ? Number(firstImage.height) : 1350;
   const isQuestion = post.type === "question";
+  // 
+  const rank = post.rank ?? 21;      // 21 للتجربة بس
+const isVip = post.vip ?? true;    // true للتجربة بس
+// 
   const shouldShowImage = !!firstImage?.image;
   const validImage =
     firstImage?.image &&
@@ -292,17 +416,16 @@ const [isEditing, setIsEditing] = useState(false);
     post.type === "question" ? " shadow-[inset_0_0_0_1px_#D72229]" : "";
   const [showOverlay, setShowOverlay] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [slide, setSlide] = useState(0);
   const images = Array.isArray(post.image) ? post.image : [];
-  // const user = JSON.parse(localStorage.getItem("userData") || "null");
-  // const myUserId = user?._id;
+ 
   const [myUserId, setMyUserId] = useState<string | undefined>();
 
 useEffect(() => {
   const user = JSON.parse(localStorage.getItem("userData") || "null");
   setMyUserId(user?._id);
 }, []);
-  // const isPostOwner = post?.userid === myUserId;
-  const isPostOwner = !!myUserId && post?.userid === myUserId;
+   const isPostOwner = !!myUserId && post?.userid === myUserId;
   const myUserImg =
     typeof window !== "undefined"
       ? localStorage.getItem("userimg")
@@ -321,46 +444,47 @@ useEffect(() => {
   }, [post._id]);
 
   // ------ دوال التفاعل (Like, Block, Report, Comment, Share) ------
-  const handleLike = async () => {
-    if (!token || !myUserId) {
-      openLoginModal();
-      return;
-    }
-    setLiked((prev) => {
-      setLikeCount((count) => (prev ? count - 1 : count + 1));
-      return !prev;
-    });
+      const handleLike = async () => {
+        if (!token || !myUserId) return openLoginModal();
 
-    try {
-      const res = await fetch(`https://bo-chat.space/posts/${post._id}/reactions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ userid: myUserId }),
-      });
-      if (!res.ok) throw new Error("Like failed");
-    } catch (err) {
-      console.error("LIKE ERROR:", err);
-      toast.error(t.likeError);
-      setLiked((prev) => {
-        setLikeCount((count) => (prev ? count - 1 : count + 1));
-        return !prev;
-      });
-    }
-  };
+        const next = !liked;
+        setLiked(next);
+        setLikeCount((c) => c + (next ? 1 : -1));
 
-  // useEffect(() => {
-  //   const el = textRef.current;
-  //   if (el) {
-  //     const computed = window.getComputedStyle(el);
-  //     const lineHeight = parseFloat(computed.lineHeight);
-  //     const height = el.scrollHeight;
-  //     const visibleHeight = lineHeight * 3;
-  //     setIsLongText(height > visibleHeight + 2);
-  //   }
-  // }, [post.content]);
+        if (next && disliked) {
+          setDisliked(false);
+          setDislikeCount((c) => c - 1);
+        }
+
+        try {
+          const res = await fetch(`https://bo-chat.space/posts/${post._id}/reactions`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ userid: myUserId }),
+          });
+          if (!res.ok) throw new Error("Like failed");
+        } catch (err) {
+          console.error("LIKE ERROR:", err);
+          toast.error(t.likeError);
+          setLiked(!next);
+          setLikeCount((c) => c + (next ? -1 : 1));
+        }
+      };
+
+      const handleDislike = () => {
+        if (!token || !myUserId) return openLoginModal();
+
+        const next = !disliked;
+        setDisliked(next);
+        setDislikeCount((c) => c + (next ? 1 : -1));
+
+         if (next && liked) handleLike();
+      };
+
+ 
   useEffect(() => {
   const el = textRef.current;
   if (el) {
@@ -368,6 +492,21 @@ useEffect(() => {
     setIsLongText(el.scrollHeight > lineHeight * 3 + 2);
   }
 }, [content, isEditing]);
+
+const handleDownload = async () => {
+  const url = images[slide]?.image;
+  if (!url) return;
+  try {
+    const blob = await (await fetch(url)).blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "post-image";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch {
+    window.open(url, "_blank");
+  }
+};
 
   const [showMenu, setShowMenu] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
@@ -783,20 +922,14 @@ useEffect(() => {
   // LIKES OVERLAY
   const [showLikesOverlay, setShowLikesOverlay] = useState(false);
 
-//   const [content, setContent] = useState(post.content || "");
-// const [isEditing, setIsEditing] = useState(false);
+ 
 const [editText, setEditText] = useState("");
 const [saving, setSaving] = useState(false);
 const [isDeleted, setIsDeleted] = useState(false);
 const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 const [deleting, setDeleting] = useState(false);
 
-// useEffect(() => {
-//   setContent(post.content || "");
-// }, [post.content]);
-
-// ⚠️ اتأكدي من الـ URL والـ method والـ body من الباك إند
-const handleEditPost = async () => {
+ const handleEditPost = async () => {
   if (!isPostOwner || !token || !editText.trim()) return;
   setSaving(true);
   try {
@@ -809,8 +942,7 @@ const handleEditPost = async () => {
       body: JSON.stringify({ postid: post._id, content: editText.trim() }),
     });
     if (!res.ok) throw new Error(`Edit failed: ${res.status}`);
-    // setContent(editText.trim());
-    setSavedText(editText.trim());
+     setSavedText(editText.trim());
     setIsEditing(false);
     toast.success(t.editSuccess);
   } catch (err) {
@@ -860,15 +992,7 @@ const handleDeletePost = async () => {
               {t.hiddenTitle}
             </p>
           </div>
-          {/* <p
-            className="text-black text-[14px] font-semibold font-cairo leading-[1.8] text-center max-w-[314px] self-center"
-            style={{ verticalAlign: "middle" }}
-          >
-            {t.hiddenDesc1}
-            <br />
-            {t.hiddenDesc2}
-          </p> */}
-
+        
                     <p
                 className="text-black text-[14px] font-semibold font-cairo leading-[1.8] text-start max-w-[314px] self-center"
               >
@@ -905,99 +1029,98 @@ const handleDeletePost = async () => {
   // --- Normal rendering ---
   return (
     <article dir={t.dir} className={`${cardClass + textInnerBorder} relative`}>
+ 
       {/* الهيدر */}
-      <header className="p-5 flex items-start justify-between gap-3">
-        <div className="flex gap-2">
-          <div
-            className="relative h-[50px] w-[50px] shrink-0 rounded-[21px] cursor-pointer"
-            onClick={() => {
-              if (!myUserId || !token) {
-                openLoginModal();
-                return;
-              }
-              window.location.href = `/profile/${post.userid}`;
-            }}
-          >
-            <img
-              src={post.userimg || "/imgs/user.png"}
-              alt={userName}
-              sizes="50px"
-              className="object-cover rounded-[21px]"
-            />
-            {post.vip && (
-              <div className="absolute bottom-[-8px] right-1/2 transform translate-x-1/2 w-5 h-5">
-                <img src="/icons/vip.svg" alt="" />
-              </div>
-            )}
-          </div>
-          <div
-            className="cursor-pointer"
-            onClick={() => {
-              if (!myUserId || !token) {
-                openLoginModal();
-                return;
-              }
-              window.location.href = `/profile/${post.userid}`;
-            }}
-          >
-            <div className="flex flex-col">
-              <span className="font-semibold">{userName}</span>
-              <span className="text-sm text-black/50">@{userHandle}</span>
-            </div>
-          </div>
-        </div>
-        <div className="flex relative items-center justify-center gap-2">
-          <div className="text-xs text-[#D72229]">
-            {timeAgo(post.createdAt || new Date().toISOString())}
-          </div>
-          <div
-            ref={dotsRef}
-            onClick={() => {
-              if (dotsRef.current) {
-                const rect = dotsRef.current.getBoundingClientRect();
-                setMenuPos({
-                  top: rect.bottom + 8,
-                  left: window.innerWidth - rect.right,
-                });
-              }
-              setShowMenu((prev) => !prev);
-            }}
-            className="cursor-pointer"
-          >
-            <img src="/imgs/dots.svg" className="mr-1" alt="menu" />
-          </div>
-        </div>
-      </header>
+<header className="p-5 flex items-center justify-between gap-3">
+  <div
+    className="flex items-center gap-3 cursor-pointer"
+    onClick={() => {
+      if (!myUserId || !token) return openLoginModal();
+      window.location.href = `/profile/${post.userid}`;
+    }}
+  >
+    <img
+      src={post.userimg || "/imgs/user.png"}
+      alt={userName}
+      className="h-[46px] w-[46px] shrink-0 rounded-full object-cover"
+    />
+    <div className="flex flex-col text-start">
+      <span className="flex items-center gap-1 font-semibold">
+        {userName}
+       <img src="/imgs/vip.svg" alt="vip" className="w-4 h-4 shrink-0" />
+      </span>
+      <span className="text-xs text-black/40">@{userHandle}</span>
+    </div>
+  </div>
 
-      {/* المحتوى */}
-      {/* {post.content ? (
-        <div className="px-4">
-          <p
-            ref={textRef}
-            className={`leading-7 text-black/90 whitespace-pre-wrap break-words transition-all duration-300 ${
-              expanded ? "" : "line-clamp-3 overflow-hidden"
-            }`}
-            style={{
-              display: "-webkit-box",
-              WebkitBoxOrient: "vertical",
-              WebkitLineClamp: expanded ? "unset" : "3",
-            }}
-          >
-            {post.content}
-          </p>
-          {isLongText && (
-            <button
-              onClick={() => setExpanded(!expanded)}
-              className="text-[#D72229] text-sm mt-1 mb-2"
-            >
-              {expanded ? t.hide : t.more}
-            </button>
-          )}
-        </div>
-      ) : null} */}
+  <div className="flex items-center gap-1 text-xs -translate-y-2">
+    {/* {!!post.rank && post.rank <= 100 && (
+      <span
+        dir="ltr"
+        className="flex items-center gap-1 font-bold"
+        style={{ color: rankColor(post.rank) }}
+      >
+        #{post.rank} */}
+        {/* <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor"> */}
+        {rank <= 100 && (
+  <span
+    dir="ltr"
+    className="flex items-center gap-1 font-bold"
+    style={{ color: rankColor(rank) }}
+  >
+    #{rank}
+    <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor">
+          <rect x="0" y="6" width="3" height="6" rx="1" />
+          <rect x="4.5" y="0" width="3" height="12" rx="1" />
+          <rect x="9" y="4" width="3" height="8" rx="1" />
+        </svg>
+      </span>
+    )}
+    <span className="text-black/40">{timeAgo(post.createdAt)}</span>
+    <button onClick={() => setShowMenu((prev) => !prev)} aria-label="menu">
+      <img src="/imgs/dots.svg" alt="Setting" className="w-4 h-4"/>
+    </button>
+  </div>
+</header>
 
-      {isEditing ? (
-  <div className="px-4 pb-3">
+     
+{images.length > 0 && (
+  <div className="relative ms-6">
+    <div
+      className="flex aspect-square overflow-x-auto snap-x snap-mandatory no-scrollbar rounded-s-[26px]"
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        setSlide(Math.round(Math.abs(el.scrollLeft) / el.clientWidth));
+      }}
+    >
+      {images.map((img: any, i: number) => (
+        <img
+          key={i}
+          src={img.image}
+          alt="post image"
+          loading="lazy"
+          onClick={() => {
+            setActiveIndex(i);
+            setShowOverlay(true);
+          }}
+          className="w-full h-full shrink-0 snap-start object-cover cursor-pointer"
+        />
+      ))}
+    </div>
+
+    {images.length > 1 && (
+      <div className="absolute bottom-3 inset-x-0 flex justify-center gap-1.5 pointer-events-none">
+        {images.map((_: any, i: number) => (
+          <span key={i} className={`w-2 h-2 rounded-full ${i === slide ? "bg-white" : "bg-white/50"}`} />
+        ))}
+      </div>
+    )}
+  </div>
+)}
+
+{/* 2) الوصف تحت الصورة */}
+{isEditing ? (
+  <div className="px-4 pt-2 pb-3">
     <textarea
       value={editText}
       onChange={(e) => setEditText(e.target.value)}
@@ -1021,61 +1144,12 @@ const handleDeletePost = async () => {
       </button>
     </div>
   </div>
-) : content ? (
-  <div className="px-4">
-    {/* <p
-      ref={textRef}
-      className="leading-7 text-black/90 whitespace-pre-wrap break-words"
-      style={{
-        display: "-webkit-box",
-        WebkitBoxOrient: "vertical",
-        WebkitLineClamp: expanded ? "unset" : 3,
-        overflow: "hidden",
-      }}
-    >
-      {content}
-    </p> */}
-    <div
-  ref={textRef}
-  className="leading-7 text-black/90 whitespace-pre-wrap break-words"
-  style={{
-    display: "-webkit-box",
-    WebkitBoxOrient: "vertical",
-    WebkitLineClamp: expanded ? "unset" : 3,
-    overflow: "hidden",
-  }}
->
-  {content}
-</div>
-    {isLongText && (
-      <button onClick={() => setExpanded(!expanded)} className="text-[#D72229] text-sm mt-1 mb-2">
-        {expanded ? t.hide : t.more}
-      </button>
-    )}
+ 
+) : rawText ? (
+  <div className="ps-6 pe-4 pt-2">
+     <PostText key={rawText} text={rawText} uiLang={language} hasImage={images.length > 0} />
   </div>
 ) : null}
-
-      {/* الصور */}
-      {shouldShowImage && validImage ? (
-        <div
-          className="max-h-[350px] flex items-center justify-center overflow-hidden bg-black/5 cursor-pointer"
-          onClick={() => {
-            setActiveIndex(0);
-            setShowOverlay(true);
-          }}
-        >
-          <img
-            src={firstImage!.image}
-            alt="post image"
-            width={imgW}
-            height={imgH}
-            loading="lazy"
-            className="h-full w-full object-cover"
-          />
-        </div>
-      ) : (
-        ""
-      )}
 
       {/* لو السؤال */}
       {isQuestion && (
@@ -1088,140 +1162,114 @@ const handleDeletePost = async () => {
         </>
       )}
 
+      
+
+
       {/* الفوتر */}
-      <footer className="flex items-center justify-between p-2">
-        {isQuestion ? (
-          <div className="flex justify-center items-center w-full gap-3">
-            <button
-              onClick={() => {
-                setShowCommentOverlay(true);
-                fetchComments();
-              }}
-              className="flex items-center px-[45px] text-center gap-2 bg-[#F2F2F2] text-[#B5B5B5] py-2 rounded-xl cursor-default select-none"
-            >
-              {t.addAnswer}
-            </button>
-            <div className="bg-[#F2F2F2] p-2 rounded-[12px] flex items-center justify-center">
-              <img src="/icons/like.svg" className="opacity-50" />
-            </div>
-          </div>
-        ) : (
-          <>
-            <div
-              className="flex items-center cursor-pointer"
-              onClick={() => {
-                if (!myUserId || !token) {
-                  openLoginModal();
-                  return;
-                }
-                setShowLikesOverlay(true);
-              }}
-            >
-              {likerAvatars.length > 0 ? (
-                <div className="flex items-center">
-                  {likerAvatars.map((src, idx) => (
-                    <div
-                      key={src + idx}
-                      className="relative h-7 w-7 rounded-[12px] ring-2 ring-white overflow-hidden"
-                      style={{ marginInlineStart: idx === 0 ? 0 : -8 }}
-                    >
-                      <img
-                        src={src}
-                        alt="user like"
-                        className="h-full w-full object-cover"
-                        loading="lazy"
-                      />
-                    </div>
-                  ))}
-                  {likeCount > likerAvatars.length && (
-                    <span className="me-3 text-xs text-black/60">
-                      +{likeCount - likerAvatars.length}
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <span className="text-xs text-black/50">{t.noLikes}</span>
-              )}
-            </div>
-            <div className="flex items-center justify-center gap-4 text-sm text-black/70" dir="ltr">
-              <button
-                onClick={handleLike}
-                className="inline-flex items-center gap-1 cursor-pointer transition"
-                style={{ color: liked ? "#D72229" : "inherit" }}
-              >
-                <LikeIcon active={liked} white={false} />
-              </button>
-              <span
-                onClick={() => {
-                  if (!myUserId || !token) {
-                    openLoginModal();
-                    return;
-                  }
-                  fetchComments();
-                  setShowCommentOverlay(true);
-                }}
-                className="inline-flex items-center gap-1 cursor-pointer"
-              >
-                <ReplyIcon />
-                {commentCount}
-              </span>
-              <span
-                onClick={() => {
-                  if (!myUserId || !token) {
-                    openLoginModal();
-                    return;
-                  }
-                  setShowShareOverlay(true);
-                }}
-                className="inline-flex items-center gap-1 cursor-pointer"
-              >
-                <ShareIcon />
-                {sharesCount}
-              </span>
-            </div>
-          </>
+<footer className="p-3">
+  {isQuestion ? (
+    <div className="flex justify-center items-center w-full gap-3">
+      <button
+        onClick={() => {
+          setShowCommentOverlay(true);
+          fetchComments();
+        }}
+        className="px-[45px] py-2 bg-[#F2F2F2] text-[#B5B5B5] rounded-xl"
+      >
+        {t.addAnswer}
+      </button>
+      <div className="bg-[#F2F2F2] p-2 rounded-[12px]">
+        <img src="/icons/like.svg" alt="" className="opacity-50" />
+      </div>
+    </div>
+  ) : (
+    <div dir="ltr" className="flex items-center justify-between text-xs">
+      <div className="flex items-center gap-2">
+      
+
+{/* لايك + ديسلايك */}
+<div className="flex items-center rounded-full bg-black/[0.04] h-9 px-3 gap-3">
+  <button onClick={handleLike} aria-label="like" className="flex items-center gap-1 text-[#D72229]">
+    <FooterIcon name="heart" filled={liked} />
+    {likeCount}
+  </button>
+  <span className="w-px h-5 bg-black/10" />
+  <button onClick={handleDislike} aria-label="dislike" className="flex items-center gap-1">
+    <FooterIcon name="broken" filled={disliked} />
+    {dislikeCount > 0 && dislikeCount}
+  </button>
+</div>
+        {/* هدية */}
+        <button aria-label="gift" className="grid place-items-center rounded-full bg-black/[0.04] w-9 h-9">
+          <FooterIcon name="gift" />
+        </button>
+
+        {/* تعليقات */}
+        <button
+          onClick={() => {
+            if (!myUserId || !token) return openLoginModal();
+            fetchComments();
+            setShowCommentOverlay(true);
+          }}
+          className="flex items-center gap-1 px-1 text-[#D72229]"
+        >
+          <FooterIcon name="comment" />
+          {commentCount}
+        </button>
+
+        {/* شير */}
+        <button
+          onClick={() => {
+            if (!myUserId || !token) return openLoginModal();
+            setShowShareOverlay(true);
+          }}
+          className="flex items-center gap-1 px-1"
+        >
+          <FooterIcon name="send" />
+          {sharesCount}
+        </button>
+
+        {/* تحميل */}
+        {images.length > 0 && (
+          <button onClick={handleDownload} aria-label="download" className="px-1">
+            <FooterIcon name="download" />
+          </button>
         )}
-      </footer>
+      </div>
+
+      {/* أول 3 صور بس، والضغط يعرض الكل */}
+      <button
+        onClick={() => {
+          if (!myUserId || !token) return openLoginModal();
+          setShowLikesOverlay(true);
+        }}
+        className="flex -space-x-2"
+        aria-label={t.likesTitle}
+      >
+        {(Array.isArray(post.likes) ? post.likes.slice(0, 3) : []).map((like: any, i: number) => (
+          <img
+            key={i}
+            src={like.userimg || "/imgs/user.png"}
+            alt=""
+            className="w-6 h-6 rounded-full ring-2 ring-white object-cover"
+          />
+        ))}
+      </button>
+    </div>
+  )}
+</footer>
 
       {/* القائمة المنسدلة (dots) */}
-      {/* {showMenu && (
-        <div className="absolute z-[9999]" style={{ top: "40px", left: "0px" }}>
-          <div className="bg-[#000000]/15 rounded-[30px] shadow-xl backdrop-blur-xl p-4 w-[260px] flex flex-col gap-4">
-            <button
-              onClick={handleBlock}
-              className="w-full bg-white rounded-[20px] py-3 px-4 text-right flex items-center gap-2"
-            >
-              <div className="h-8 w-8 bg-[#D8D8D8] flex items-center justify-center rounded-full">
-                <img
-                  src="/icons/eye.svg"
-                  className="w-5 h-5 invert-0 transform rotate-[160deg]"
-                  style={{ filter: "brightness(0) saturate(100%)" }}
-                />
-              </div>
-              <span className="text-black">{t.dontShow}</span>
-            </button>
-            <button
-              onClick={handleReport}
-              className="w-full bg-white rounded-[20px] py-3 px-4 text-right flex items-center gap-2 cursor-pointer hover:bg-[#F2F2F2]"
-            >
-              <div className="h-8 w-8 bg-[#D8D8D8] flex items-center justify-center rounded-full">
-                <img src="/icons/flag.svg" className="w-4 h-4" />
-              </div>
-              <span className="text-black">{t.reportPost}</span>
-            </button>
-          </div>
-        </div>
-      )} */}
+    
 
       {showMenu && (
-  <div className="absolute z-[9999]" style={{ top: "40px", left: 0 }}>
+  <div className="absolute z-[9999]" style={{ top: "60px", insetInlineEnd: 0 }}>
     <div className="bg-black/15 rounded-[30px] shadow-xl backdrop-blur-xl p-4 w-[280px] flex flex-col gap-4">
       {isPostOwner ? (
         <>
           <button
             onClick={() => {
-              // setEditText(content);
-              setEditText(rawText);
+               setEditText(rawText);
               setIsEditing(true);
               setShowMenu(false);
             }}
@@ -1339,9 +1387,7 @@ const handleDeletePost = async () => {
             >
               <img src="/icons/close.svg" alt="close" />
             </div>
-            {/* <h3 className="text-lg font-semibold text-right p-3 bg-[#fff]/25 backdrop-blur-xl rounded-t-[25px]">
-              {isQuestion ? t.answers : t.comments}
-            </h3> */}
+           
             <h3 className={`text-lg font-semibold p-3 bg-[#fff]/25 backdrop-blur-xl rounded-t-[25px] ${
               language === 'ar' ? 'text-right' : 'text-left'
             }`}>
@@ -1860,4 +1906,19 @@ function ReplyIcon() {
 }
 function ShareIcon() {
   return <img src="/icons/share.svg" alt="" />;
+}
+function FooterIcon({
+  name,
+  filled,
+}: {
+  name: "heart" | "broken" | "gift" | "comment" | "send" | "download";
+  filled?: boolean;
+}) {
+  return (
+    <img
+       src={`/imgs/${name}${filled ? "-active" : ""}.svg`}
+      alt=""
+      className={`w-[18px] h-[18px] object-contain ${filled === false ? "grayscale opacity-50" : ""}`}
+    />
+  );
 }

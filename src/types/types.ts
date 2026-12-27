@@ -446,4 +446,5 @@ export type Post = {
   vip?: boolean;
   shares?: any[];
   shareCount?: number;
+  rank?: number;
 };
