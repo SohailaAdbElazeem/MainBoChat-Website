@@ -11,7 +11,8 @@ import FollowButton from "../profile/_components/FollowButton";
 import Loader from "@/components/Loader";
 import { useLoginModal } from "@/contexts/LoginModalContext";
 import { useTranslation } from "@/contexts/TranslationContext";
- 
+import { toPng } from "html-to-image";
+
 // ============================================================
 // 1. كائن الترجمات (كامل)
 // ============================================================
@@ -222,7 +223,8 @@ const rankColor = (rank: number) => {
   return "#000000";                  
 };
 
- function PostText({ text, uiLang, hasImage }: { text: string; uiLang: string; hasImage: boolean }) {
+//  function PostText({ text, uiLang, hasImage }: { text: string; uiLang: string; hasImage: boolean }) {
+function PostText({ text, uiLang, hasImage, maxLines }: { text: string; uiLang: string; hasImage: boolean; maxLines?: number }) {
   const [translated, setTranslated] = useState("");
   const [showTranslated, setShowTranslated] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -232,7 +234,8 @@ const rankColor = (rank: number) => {
 
   const shown = showTranslated ? translated : text;
   const isAr = /[\u0600-\u06FF]/.test(shown);
-  const lines = !hasImage ? 3 : isAr ? 1 : 2;
+  // const lines = !hasImage ? 3 : isAr ? 1 : 2;
+  const lines = maxLines ?? (!hasImage ? 3 : isAr ? 1 : 2);
   const more = isAr ? "شوف الباقي" : "See more";
 
   useLayoutEffect(() => {
@@ -329,7 +332,51 @@ const rankColor = (rank: number) => {
       </button>
     </div>
   );
+} 
+
+const LINK_REGEX = /(https?:\/\/|www\.)[^\s]+/i;
+
+ function LinkCard({ url }: { url: string }) {
+  const [data, setData] = useState({ title: "", description: "", image: "" });
+
+  useEffect(() => {
+    fetch(`/api/link-preview?url=${encodeURIComponent(url)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => json && setData(json))
+      .catch(() => {});
+  }, [url]);
+
+  const domain = new URL(url).hostname.replace(/\.$/, "");
+
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex ms-6 h-[136px] overflow-hidden rounded-s-[24px] bg-[#D72229]"
+      style={{ fontFamily: "Cairo" }}
+    >
+      {data.image && (
+        <div className="relative w-[45%] shrink-0">
+          <img src={data.image} alt="" className="w-full h-full object-cover" />
+          <div className="absolute inset-y-0 end-0 w-2/3 ltr:bg-gradient-to-l rtl:bg-gradient-to-r from-[#D72229] to-transparent" />
+        </div>
+      )}
+      <div className="flex-1 min-w-0 ps-1 pe-4 pt-2 text-start">
+        <p className="text-[9px] text-white truncate"><bdi>{domain}</bdi></p>
+        <p className="text-[13px] font-semibold leading-[1.7] text-white line-clamp-2">
+          <bdi>{data.title || domain}</bdi>
+        </p>
+        <p className="mt-1 text-[10px] leading-[1.6] text-black line-clamp-2">
+          {/* <bdi>{data.description}</bdi> */}
+        <bdi>{data.description || url}</bdi>
+        </p>
+      </div>
+    </a>
+  );
 }
+
+const SHARE_API = process.env.NEXT_PUBLIC_SHARE_API || "https://bo-chat.space";
 // ============================================================
 // 3. المكون الرئيسي
 // ============================================================
@@ -372,6 +419,7 @@ export default function PostCard({ post }: { post: Post }) {
   const [isLongText, setIsLongText] = useState(false);
 
 const textRef = useRef<HTMLDivElement>(null);
+const cardRef = useRef<HTMLElement>(null);
 const [savedText, setSavedText] = useState<string | null>(null);
 const content: any = savedText ?? post.content;
 const rawText: string =
@@ -409,15 +457,25 @@ const isVip = post.vip ?? true;    // true للتجربة بس
         )
       ).slice(0, 5)
     : [];
-  const cardClass = isQuestion
-    ? "rounded-[26px] min-w-[300px] bg-gradient-to-b from-[#EAE8E8] to-[#fff] border border-[#D72229] bg-white"
-    : "rounded-[26px] min-w-[300px] text-right bg-gradient-to-b from-[#EAE8E8] to-[#fff]";
+  // const cardClass = isQuestion
+  //   ? "rounded-[26px] min-w-[300px] bg-gradient-to-b from-[#EAE8E8] to-[#fff] border border-[#D72229] bg-white"
+  //   : "rounded-[26px] min-w-[300px] text-right bg-gradient-to-b from-[#EAE8E8] to-[#fff]";
+ const cardClass = `rounded-[26px] min-w-[300px] bg-gradient-to-b from-[#EAE8E8] to-[#fff] ${
+  isQuestion ? "" : "text-right"
+}`;
   const textInnerBorder =
     post.type === "question" ? " shadow-[inset_0_0_0_1px_#D72229]" : "";
   const [showOverlay, setShowOverlay] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [slide, setSlide] = useState(0);
+  // const [slide, setSlide] = useState(0);
   const images = Array.isArray(post.image) ? post.image : [];
+
+  const found = !isQuestion && images.length === 0 ? rawText.match(LINK_REGEX)?.[0] : undefined;
+  let link = "";
+  try {
+    if (found) link = new URL(found.startsWith("www.") ? `https://${found}` : found).href;
+  } catch {}
+  const bodyText = link ? rawText.replace(found!, "").trim() : rawText;
  
   const [myUserId, setMyUserId] = useState<string | undefined>();
 
@@ -493,27 +551,91 @@ useEffect(() => {
   }
 }, [content, isEditing]);
 
+ 
+// const handleDownload = async () => {
+//   for (const [i, img] of images.entries()) {
+//     const url = img?.image;
+//     if (!url) continue;
+//     try {
+//       const blob = await (await fetch(url)).blob();
+//       const a = document.createElement("a");
+//       a.href = URL.createObjectURL(blob);
+//       a.download = `post-image-${i + 1}`;
+//       a.click();
+//       URL.revokeObjectURL(a.href);
+//     } catch {
+//       window.open(url, "_blank");
+//     }
+//   }
+// };
+
+// const handleDownload = async () => {
+//   if (!cardRef.current) return;
+//   try {
+//     await document.fonts.ready;
+//     const url = await toPng(cardRef.current, {
+//       pixelRatio: 2,
+//       cacheBust: true,
+//       filter: (node) => !(node instanceof HTMLElement && node.dataset.noCapture !== undefined),
+//     });
+//     const a = document.createElement("a");
+//     a.href = url;
+//     a.download = `post-${post._id}.png`;
+//     a.click();
+//   } catch (err) {
+//     console.error("SCREENSHOT ERROR:", err);
+//     toast.error(language === "en" ? "Download failed" : "حصل خطأ أثناء التنزيل");
+//   }
+// };
+
 const handleDownload = async () => {
-  const url = images[slide]?.image;
-  if (!url) return;
+  const card = cardRef.current;
+  if (!card) return;
+
+  const changed: [HTMLImageElement, string][] = [];
+  const broken = new Set<Node>();
   try {
-    const blob = await (await fetch(url)).blob();
+    await Promise.all(
+      Array.from(card.querySelectorAll("img")).map(async (img) => {
+        const src = img.getAttribute("src") || "";
+        if (src.startsWith("http")) {
+          changed.push([img, src]);
+          img.src = `/api/image-proxy?url=${encodeURIComponent(src)}`;
+        }
+        img.loading = "eager";
+        try {
+          await img.decode();
+        } catch {
+          broken.add(img);
+          console.warn("BROKEN IMAGE:", src);
+        }
+      })
+    );
+    await document.fonts.ready;
+
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "post-image";
+   a.href = await toPng(card, {
+  pixelRatio: 2,
+  includeQueryParams: true,
+  filter: (node) =>
+    !broken.has(node) &&
+    !(node instanceof HTMLElement && node.dataset.noCapture !== undefined),
+});
+    a.download = `post-${post._id}.png`;
     a.click();
-    URL.revokeObjectURL(a.href);
-  } catch {
-    window.open(url, "_blank");
+  } catch (err) {
+    console.error("SCREENSHOT ERROR:", err);
+    toast.error(language === "en" ? "Download failed" : "حصل خطأ أثناء التنزيل");
+  } finally {
+    changed.forEach(([img, src]) => (img.src = src));
   }
 };
-
   const [showMenu, setShowMenu] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const dotsRef = useRef<HTMLDivElement | null>(null);
   const [shareText, setShareText] = useState("");
   const [sharing, setSharing] = useState(false);
-
+  const [extraShares, setExtraShares] = useState(0);
   const isLikedByMe =
     myUserId &&
     Array.isArray(post.likes) &&
@@ -891,34 +1013,69 @@ const handleDownload = async () => {
     return res.json();
   };
 
-  const handleShare = async () => {
-    if (!shareText.trim()) {
-      toast.error(t.shareTextRequired);
-      return;
-    }
-    if (selectedFollowers.length === 0) {
-      toast.error(t.shareFollowerRequired);
-      return;
-    }
-    setSharing(true);
-    try {
-      await Promise.all(
-        selectedFollowers.map((followerId) =>
-          sendMessageToUser(followerId, shareText)
-        )
-      );
-      toast.success(t.shareSuccess.replace('{count}', String(selectedFollowers.length)));
-      setShareText("");
-      setSelectedFollowers([]);
-      setShowShareOverlay(false);
-    } catch (err) {
-      console.error("❌ Share error:", err);
-      toast.error(t.shareError);
-    } finally {
-      setSharing(false);
-    }
-  };
+  // const handleShare = async () => {
+  //   if (!shareText.trim()) {
+  //     toast.error(t.shareTextRequired);
+  //     return;
+  //   }
+  //   if (selectedFollowers.length === 0) {
+  //     toast.error(t.shareFollowerRequired);
+  //     return;
+  //   }
+  //   setSharing(true);
+  //   try {
+  //     await Promise.all(
+  //       selectedFollowers.map((followerId) =>
+  //         sendMessageToUser(followerId, shareText)
+  //       )
+  //     );
+  //     toast.success(t.shareSuccess.replace('{count}', String(selectedFollowers.length)));
+  //     setShareText("");
+  //     setSelectedFollowers([]);
+  //     setShowShareOverlay(false);
+  //   } catch (err) {
+  //     console.error("❌ Share error:", err);
+  //     toast.error(t.shareError);
+  //   } finally {
+  //     setSharing(false);
+  //   }
+  // };
 
+  const handleShare = async () => {
+  if (!myUserId || !token) return openLoginModal();
+  if (!shareText.trim()) {
+    toast.error(t.shareTextRequired);
+    return;
+  }
+  setSharing(true);
+  try {
+    const res = await fetch(`${SHARE_API}/posts/${post._id}/share`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ userid: myUserId, sharedContent: shareText.trim() }),
+    });
+    if (!res.ok) throw new Error(`Share failed: ${res.status}`);
+    setExtraShares((c) => c + 1);
+
+    const results = await Promise.allSettled(
+      selectedFollowers.map((id) => sendMessageToUser(id, shareText.trim()))
+    );
+    if (results.some((r) => r.status === "rejected")) toast.error(t.shareError);
+    else toast.success(language === "en" ? "Post shared" : "تم الشير");
+
+    setShareText("");
+    setSelectedFollowers([]);
+    setShowShareOverlay(false);
+  } catch (err) {
+    console.error("SHARE ERROR:", err);
+    toast.error(t.shareError);
+  } finally {
+    setSharing(false);
+  }
+};
   // LIKES OVERLAY
   const [showLikesOverlay, setShowLikesOverlay] = useState(false);
 
@@ -980,7 +1137,7 @@ const handleDeletePost = async () => {
   if (isDeleted) return null;
   if (isHidden) {
     return (
-      <article dir={t.dir} className={`${cardClass} relative`}>
+      <article   dir={t.dir} className={`${cardClass} relative`}>
         <div className="p-6 flex flex-col items-start gap-3 min-h-[220px]">
           <div className="flex items-center gap-2 mb-1">
             <img
@@ -1028,8 +1185,9 @@ const handleDeletePost = async () => {
 
   // --- Normal rendering ---
   return (
-    <article dir={t.dir} className={`${cardClass + textInnerBorder} relative`}>
- 
+    // <article dir={t.dir} className={`${cardClass + textInnerBorder} relative`}>
+    // <article dir={t.dir} className={`${cardClass} relative`}>
+ <article ref={cardRef} dir={t.dir} className={`${cardClass} relative`}>
       {/* الهيدر */}
 <header className="p-5 flex items-center justify-between gap-3">
   <div
@@ -1062,7 +1220,7 @@ const handleDeletePost = async () => {
       >
         #{post.rank} */}
         {/* <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor"> */}
-        {rank <= 100 && (
+       {!isQuestion && rank <= 100 && (
   <span
     dir="ltr"
     className="flex items-center gap-1 font-bold"
@@ -1084,7 +1242,7 @@ const handleDeletePost = async () => {
 </header>
 
      
-{images.length > 0 && (
+{/* {images.length > 0 && (
   <div className="relative ms-6">
     <div
       className="flex aspect-square overflow-x-auto snap-x snap-mandatory no-scrollbar rounded-s-[26px]"
@@ -1116,9 +1274,46 @@ const handleDeletePost = async () => {
       </div>
     )}
   </div>
+)} */}
+
+{images.length === 1 && (
+  <div className="ms-6">
+    <img
+      src={images[0].image}
+      alt="post image"
+      loading="lazy"
+      onClick={() => {
+        setActiveIndex(0);
+        setShowOverlay(true);
+      }}
+      className="w-full aspect-square object-cover rounded-s-[26px] cursor-pointer"
+    />
+  </div>
+)}
+
+{images.length > 1 && (
+  <div
+    dir={language === "ar" ? "ltr" : "rtl"}
+    className="flex gap-2 overflow-x-auto no-scrollbar pe-4"
+  >
+    {images.map((img: any, i: number) => (
+      <img
+        key={i}
+        src={img.image}
+        alt="post image"
+        loading="lazy"
+        onClick={() => {
+          setActiveIndex(i);
+          setShowOverlay(true);
+        }}
+        className="w-[106px] h-[108px] shrink-0 rounded-[18px] first:rounded-s-none object-fit cursor-pointer"
+      />
+    ))}
+  </div>
 )}
 
 {/* 2) الوصف تحت الصورة */}
+{link && <LinkCard key={link} url={link} />}
 {isEditing ? (
   <div className="px-4 pt-2 pb-3">
     <textarea
@@ -1145,43 +1340,84 @@ const handleDeletePost = async () => {
     </div>
   </div>
  
-) : rawText ? (
-  <div className="ps-6 pe-4 pt-2">
-     <PostText key={rawText} text={rawText} uiLang={language} hasImage={images.length > 0} />
-  </div>
+ ) : rawText ? (
+  isQuestion ? (
+    <div className="ms-[30px] ps-9 pe-4 pt-5 pb-2 bg-white border-t border-s border-[#B4B4B9] rounded-ss-[24px] text-start">
+      <img src="/imgs/Qs.svg" alt="Question" className="block w-[30px] h-auto mb-1" />
+      <PostText key={rawText} text={rawText} uiLang={language} hasImage={images.length > 0} maxLines={2} />
+    </div>
+  ) : bodyText ? (
+    <div className="ps-6 pe-4 pt-2">
+      <PostText key={bodyText} text={bodyText} uiLang={language} hasImage={images.length > 0 || !!link} />
+    </div>
+  ) : null
 ) : null}
-
-      {/* لو السؤال */}
-      {isQuestion && (
-        <>
-          <div className="flex items-center px-5 gap-4">
-            <p className="text-[#B4B4B9]">{commentCount} {t.answers}</p>
-            <p className="text-[#B4B4B9]">{likeCount} {t.likesBy}</p>
-          </div>
-          <div className="w-full border-t-2 border-[#D72229] mt-3"></div>
-        </>
-      )}
-
-      
+  
 
 
       {/* الفوتر */}
 <footer className="p-3">
   {isQuestion ? (
-    <div className="flex justify-center items-center w-full gap-3">
-      <button
-        onClick={() => {
-          setShowCommentOverlay(true);
-          fetchComments();
-        }}
-        className="px-[45px] py-2 bg-[#F2F2F2] text-[#B5B5B5] rounded-xl"
-      >
-        {t.addAnswer}
+    <div className="flex items-center justify-between text-xs">
+  <button
+    onClick={() => {
+      if (!myUserId || !token) return openLoginModal();
+      setShowLikesOverlay(true);
+    }}
+    className="flex -space-x-2 rtl:space-x-reverse ps-3"
+    aria-label={t.likesTitle}
+  >
+    {(Array.isArray(post.likes) ? post.likes.slice(0, 3) : []).map((like: any, i: number) => (
+      <img key={i} src={like.userimg || "/imgs/user.png"} alt="" className="w-6 h-6 rounded-full ring-2 ring-white object-cover" />
+    ))}
+  </button>
+
+  <div className="flex items-center gap-3">
+    {/* {images.length > 0 && (
+      <button onClick={handleDownload} aria-label="download">
+        <FooterIcon name="download" />
       </button>
-      <div className="bg-[#F2F2F2] p-2 rounded-[12px]">
-        <img src="/icons/like.svg" alt="" className="opacity-50" />
-      </div>
+    )} */}
+
+{/* تحميل */}
+<button onClick={handleDownload} aria-label="download" className="px-1">
+  <FooterIcon name="download" />
+</button>
+   <button
+  onClick={() => {
+    if (!myUserId || !token) return openLoginModal();
+    fetchComments();
+    setShowCommentOverlay(true);
+  }}
+  className={`flex items-center gap-1 text-[8px] font-semibold leading-none align-middle tracking-normal ${
+    commentCount > 0 ? "text-[#D72229]" : "text-black"
+  }`}
+  style={{ fontFamily: "Cairo" }}
+>
+  {commentCount} {t.answers}
+  <img
+    src={commentCount > 0 ? "/imgs/Answers.svg" : "/imgs/noAnswers.svg"}
+    alt=""
+    className="w-[18px] h-[18px] object-contain"
+  />
+</button>
+
+    <button aria-label="gift" className="grid place-items-center rounded-full bg-black/[0.04] w-9 h-9">
+      <FooterIcon name="gift" />
+    </button>
+
+    <div className="flex items-center rounded-full bg-black/[0.04] h-9 px-3 gap-3">
+      <button onClick={handleDislike} aria-label="dislike">
+        <FooterIcon name="broken" filled={disliked} />
+      </button>
+      <span className="w-px h-5 bg-black/10" />
+      <button onClick={handleLike} aria-label="like" className="flex items-center gap-2 text-[#D72229]">
+        {likeCount}
+        <FooterIcon name="heart" filled={liked} />
+      </button>
     </div>
+  </div>
+</div>
   ) : (
     <div dir="ltr" className="flex items-center justify-between text-xs">
       <div className="flex items-center gap-2">
@@ -1226,15 +1462,20 @@ const handleDeletePost = async () => {
           className="flex items-center gap-1 px-1"
         >
           <FooterIcon name="send" />
-          {sharesCount}
+          {/* {sharesCount} */}
+          {sharesCount + extraShares}
         </button>
 
         {/* تحميل */}
-        {images.length > 0 && (
+        {/* {images.length > 0 && (
           <button onClick={handleDownload} aria-label="download" className="px-1">
             <FooterIcon name="download" />
           </button>
-        )}
+        )} */}
+        {/* تحميل */}
+<button onClick={handleDownload} aria-label="download" className="px-1">
+  <FooterIcon name="download" />
+</button>
       </div>
 
       {/* أول 3 صور بس، والضغط يعرض الكل */}
@@ -1806,14 +2047,20 @@ const handleDeletePost = async () => {
               <div className="flex items-center justify-center">
                 <button
                   onClick={handleShare}
+                  // className={`w-[300px] mx-auto py-4 rounded-[23px] mt-4 text-white transition ${
+                  //   sharing || !shareText.trim()
+                  //     ? "bg-black/40 cursor-not-allowed"
+                  //     : selectedFollowers.length === 0
+                  //     ? "bg-[#D72229] cursor-not-allowed"
+                  //     : "bg-[#D72229] hover:bg-[#b91c22] cursor-pointer"
+                  // }`}
+                  // disabled={sharing || !shareText.trim() || selectedFollowers.length === 0}
                   className={`w-[300px] mx-auto py-4 rounded-[23px] mt-4 text-white transition ${
-                    sharing || !shareText.trim()
-                      ? "bg-black/40 cursor-not-allowed"
-                      : selectedFollowers.length === 0
-                      ? "bg-[#D72229] cursor-not-allowed"
-                      : "bg-[#D72229] hover:bg-[#b91c22] cursor-pointer"
-                  }`}
-                  disabled={sharing || !shareText.trim() || selectedFollowers.length === 0}
+                  sharing || !shareText.trim()
+                    ? "bg-black/40 cursor-not-allowed"
+                    : "bg-[#D72229] hover:bg-[#b91c22] cursor-pointer"
+                }`}
+                disabled={sharing || !shareText.trim()}
                 >
                   {sharing ? t.sharing : t.share}
                 </button>
