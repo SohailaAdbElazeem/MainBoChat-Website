@@ -15,8 +15,7 @@ export async function POST(req: NextRequest) {
 
     const { status, data } = await proxyPostJson("/login", { identifier, password, lang });
 
-    // نجبر النجاح الحقيقي على وجود token
-    const token = extractToken(data);
+     const token = extractToken(data);
     if (!token) {
       const serverMsg = String(data?.message ?? data?.msg ?? data?.error ?? "");
       return NextResponse.json(
@@ -34,10 +33,5 @@ export async function POST(req: NextRequest) {
     { status: 500 }
   );
 }
-  // catch (e: any) {
-  //   return NextResponse.json(
-  //     { ok: false, message: e?.message || "Login failed" },
-  //     { status: 500 }
-  //   );
-  // }
+  
 }

@@ -12,8 +12,7 @@ function bad(msg: string, status = 400) {
 }
 
 export async function POST(req: NextRequest) {
-  // 1) Origin/Referer تحكم مبدئي بالمصادر
-  const origin = req.headers.get('origin') || '';
+   const origin = req.headers.get('origin') || '';
   const allowed = [ 'http://localhost:3000', 'https://your-domain.com' ];
   if (!allowed.some(a => origin.startsWith(a))) {
     // ممكن تخليها تحذير فقط أثناء التطوير

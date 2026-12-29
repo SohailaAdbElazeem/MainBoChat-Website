@@ -65,21 +65,17 @@ export default function ActionAreaClient({
 
   return (
     <>
-      {/* 
-        استخدمنا flex-row-reverse للغة الإنجليزية ليعكس الترتيب
-        و flex-row للغة العربية للحفاظ على الترتيب الافتراضي
-      */}
+      
       <div className={`flex gap-1 items-center ${language === 'en' ? 'flex-row' : 'flex-row'}`}>
         
         <ActionMenu onBlock={() => setShowBlock(true)} reportedUserId={receiverId} />
 
        <button
           onClick={() => router.push(`/chats/${receiverId}`)}
-          // التعديل هنا: نستخدم template literal لإضافة كلاسات إضافية عند كون اللغة إنجليزية
-          className={`block py-2 rounded-[17px] px-5 bg-[#EBEBEB] cursor-pointer text-[#D72229] mt-4 transition-all ${
+           className={`block py-2 rounded-[17px] px-5 bg-[#EBEBEB] cursor-pointer text-[#D72229] mt-4 transition-all ${
             language === 'en' 
-              ? 'min-w-[80px] text-sm py-1.5' // تصغير الحجم في الإنجليزي
-              : 'min-w-[100px]' // الحجم الطبيعي في العربي
+              ? 'min-w-[80px] text-sm py-1.5' 
+              : 'min-w-[100px]'       
           }`}
         >
           {translations[language].sendMessage}

@@ -4,8 +4,7 @@ import { NextResponse } from "next/server";
 const TIMEOUT_MS = 8000;
 const UPSTREAM_URL = "https://bo-chat.space/homeposts/null";
 
-// تحويل القيمة إلى كائن JSON إذا كان نصوصاً تشبه JSON
-function toJsonLoose(x: unknown): unknown {
+ function toJsonLoose(x: unknown): unknown {
   if (x == null) return null;
   if (typeof x === "object") return x;
   if (typeof x === "string") {
@@ -21,10 +20,8 @@ function toJsonLoose(x: unknown): unknown {
   return null;
 }
 
-// استخراج أول مصفوفة من جسم الاستجابة (بافتراض أن البيانات قد تكون في حقول مختلفة)
-function pickArray(body: unknown): unknown[] {
-  // التحقق من أن body كائن وليس null/undefined
-  const obj = typeof body === "object" && body !== null ? body : null;
+ function pickArray(body: unknown): unknown[] {
+   const obj = typeof body === "object" && body !== null ? body : null;
 
   const candidates = [
     body,
@@ -51,8 +48,7 @@ function pickArray(body: unknown): unknown[] {
   return [];
 }
 
-// تحويل استجابة الـ fetch إلى جسم (مع دعم JSON والنصوص)
-async function parseResponse(res: Response): Promise<{ body: unknown }> {
+ async function parseResponse(res: Response): Promise<{ body: unknown }> {
   const contentType = res.headers.get("content-type") || "";
   let body: unknown = null;
 
