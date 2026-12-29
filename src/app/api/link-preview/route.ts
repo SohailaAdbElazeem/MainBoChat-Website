@@ -8,19 +8,17 @@ const isPrivate = (ip: string) => {
     (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
 };
 
-// بيمنع إن حد يستخدم الـ route للوصول لشبكة السيرفر الداخلية
-async function safeFetch(link: string) {
+ async function safeFetch(link: string) {
   let url = new URL(link);
   for (let i = 0; i < 4; i++) {
     if (!["http:", "https:"].includes(url.protocol) || url.port) throw new Error("blocked");
     const ips = await lookup(url.hostname, { all: true });
     if (ips.some((x) => isPrivate(x.address))) throw new Error("blocked");
-    // const res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(5000) });
-    const res = await fetch(url, {
-  redirect: "manual",
-  signal: AbortSignal.timeout(5000),
-  headers: { "User-Agent": "Mozilla/5.0 (compatible; LinkPreview/1.0)" },
-});
+     const res = await fetch(url, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(5000),
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; LinkPreview/1.0)" },
+        });
     const next = res.headers.get("location");
     if (res.status >= 300 && res.status < 400 && next) {
       url = new URL(next, url);
@@ -61,16 +59,13 @@ export async function GET(req: Request) {
     const html = (await readLimited(res, 2_000_000)).toString("utf8");
     const tags = html.match(/<meta[^>]*>/gi) || [];
     const meta = (name: string) => {
-    //   const tag = tags.find((t) => new RegExp(`(property|name)=["']${name}["']`, "i").test(t));
-    const tag = tags.find((t) => new RegExp(`(property|name|itemprop)=["']${name}["']`, "i").test(t));
-    //   return decode(tag?.match(/content=(["'])(.*?)\1/i)?.[2] || "");
-    return decode(tag?.match(/content=(["'])([\s\S]*?)\1/i)?.[2] || "").trim();
+     const tag = tags.find((t) => new RegExp(`(property|name|itemprop)=["']${name}["']`, "i").test(t));
+     return decode(tag?.match(/content=(["'])([\s\S]*?)\1/i)?.[2] || "").trim();
     };
 
     let image = "";
     try {
-    //   const src = meta("og:image");
-    const src = meta("og:image") || meta("twitter:image") || meta("image");
+     const src = meta("og:image") || meta("twitter:image") || meta("image");
       if (src) {
         const img = await safeFetch(new URL(src, url).href);
         const type = img.res.headers.get("content-type") || "";

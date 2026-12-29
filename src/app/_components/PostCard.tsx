@@ -223,8 +223,7 @@ const rankColor = (rank: number) => {
   return "#000000";                  
 };
 
-//  function PostText({ text, uiLang, hasImage }: { text: string; uiLang: string; hasImage: boolean }) {
-function PostText({ text, uiLang, hasImage, maxLines }: { text: string; uiLang: string; hasImage: boolean; maxLines?: number }) {
+ function PostText({ text, uiLang, hasImage, maxLines }: { text: string; uiLang: string; hasImage: boolean; maxLines?: number }) {
   const [translated, setTranslated] = useState("");
   const [showTranslated, setShowTranslated] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -234,8 +233,7 @@ function PostText({ text, uiLang, hasImage, maxLines }: { text: string; uiLang: 
 
   const shown = showTranslated ? translated : text;
   const isAr = /[\u0600-\u06FF]/.test(shown);
-  // const lines = !hasImage ? 3 : isAr ? 1 : 2;
-  const lines = maxLines ?? (!hasImage ? 3 : isAr ? 1 : 2);
+   const lines = maxLines ?? (!hasImage ? 3 : isAr ? 1 : 2);
   const more = isAr ? "شوف الباقي" : "See more";
 
   useLayoutEffect(() => {
@@ -457,18 +455,14 @@ const isVip = post.vip ?? true;    // true للتجربة بس
         )
       ).slice(0, 5)
     : [];
-  // const cardClass = isQuestion
-  //   ? "rounded-[26px] min-w-[300px] bg-gradient-to-b from-[#EAE8E8] to-[#fff] border border-[#D72229] bg-white"
-  //   : "rounded-[26px] min-w-[300px] text-right bg-gradient-to-b from-[#EAE8E8] to-[#fff]";
- const cardClass = `rounded-[26px] min-w-[300px] bg-gradient-to-b from-[#EAE8E8] to-[#fff] ${
-  isQuestion ? "" : "text-right"
-}`;
+    const cardClass = `rounded-[26px] min-w-[300px] bg-gradient-to-b from-[#EAE8E8] to-[#fff] ${
+      isQuestion ? "" : "text-right"
+    }`;
   const textInnerBorder =
     post.type === "question" ? " shadow-[inset_0_0_0_1px_#D72229]" : "";
   const [showOverlay, setShowOverlay] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  // const [slide, setSlide] = useState(0);
-  const images = Array.isArray(post.image) ? post.image : [];
+   const images = Array.isArray(post.image) ? post.image : [];
 
   const found = !isQuestion && images.length === 0 ? rawText.match(LINK_REGEX)?.[0] : undefined;
   let link = "";
@@ -552,84 +546,48 @@ useEffect(() => {
 }, [content, isEditing]);
 
  
-// const handleDownload = async () => {
-//   for (const [i, img] of images.entries()) {
-//     const url = img?.image;
-//     if (!url) continue;
-//     try {
-//       const blob = await (await fetch(url)).blob();
-//       const a = document.createElement("a");
-//       a.href = URL.createObjectURL(blob);
-//       a.download = `post-image-${i + 1}`;
-//       a.click();
-//       URL.revokeObjectURL(a.href);
-//     } catch {
-//       window.open(url, "_blank");
-//     }
-//   }
-// };
+    const handleDownload = async () => {
+      const card = cardRef.current;
+      if (!card) return;
 
-// const handleDownload = async () => {
-//   if (!cardRef.current) return;
-//   try {
-//     await document.fonts.ready;
-//     const url = await toPng(cardRef.current, {
-//       pixelRatio: 2,
-//       cacheBust: true,
-//       filter: (node) => !(node instanceof HTMLElement && node.dataset.noCapture !== undefined),
-//     });
-//     const a = document.createElement("a");
-//     a.href = url;
-//     a.download = `post-${post._id}.png`;
-//     a.click();
-//   } catch (err) {
-//     console.error("SCREENSHOT ERROR:", err);
-//     toast.error(language === "en" ? "Download failed" : "حصل خطأ أثناء التنزيل");
-//   }
-// };
+      const changed: [HTMLImageElement, string][] = [];
+      const broken = new Set<Node>();
+      try {
+        await Promise.all(
+          Array.from(card.querySelectorAll("img")).map(async (img) => {
+            const src = img.getAttribute("src") || "";
+            if (src.startsWith("http")) {
+              changed.push([img, src]);
+              img.src = `/api/image-proxy?url=${encodeURIComponent(src)}`;
+            }
+            img.loading = "eager";
+            try {
+              await img.decode();
+            } catch {
+              broken.add(img);
+              console.warn("BROKEN IMAGE:", src);
+            }
+          })
+        );
+        await document.fonts.ready;
 
-const handleDownload = async () => {
-  const card = cardRef.current;
-  if (!card) return;
-
-  const changed: [HTMLImageElement, string][] = [];
-  const broken = new Set<Node>();
-  try {
-    await Promise.all(
-      Array.from(card.querySelectorAll("img")).map(async (img) => {
-        const src = img.getAttribute("src") || "";
-        if (src.startsWith("http")) {
-          changed.push([img, src]);
-          img.src = `/api/image-proxy?url=${encodeURIComponent(src)}`;
-        }
-        img.loading = "eager";
-        try {
-          await img.decode();
-        } catch {
-          broken.add(img);
-          console.warn("BROKEN IMAGE:", src);
-        }
-      })
-    );
-    await document.fonts.ready;
-
-    const a = document.createElement("a");
-   a.href = await toPng(card, {
-  pixelRatio: 2,
-  includeQueryParams: true,
-  filter: (node) =>
-    !broken.has(node) &&
-    !(node instanceof HTMLElement && node.dataset.noCapture !== undefined),
-});
-    a.download = `post-${post._id}.png`;
-    a.click();
-  } catch (err) {
-    console.error("SCREENSHOT ERROR:", err);
-    toast.error(language === "en" ? "Download failed" : "حصل خطأ أثناء التنزيل");
-  } finally {
-    changed.forEach(([img, src]) => (img.src = src));
-  }
-};
+        const a = document.createElement("a");
+      a.href = await toPng(card, {
+      pixelRatio: 2,
+      includeQueryParams: true,
+      filter: (node) =>
+        !broken.has(node) &&
+        !(node instanceof HTMLElement && node.dataset.noCapture !== undefined),
+    });
+        a.download = `post-${post._id}.png`;
+        a.click();
+      } catch (err) {
+        console.error("SCREENSHOT ERROR:", err);
+        toast.error(language === "en" ? "Download failed" : "حصل خطأ أثناء التنزيل");
+      } finally {
+        changed.forEach(([img, src]) => (img.src = src));
+      }
+    };
   const [showMenu, setShowMenu] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const dotsRef = useRef<HTMLDivElement | null>(null);
@@ -1013,35 +971,7 @@ const handleDownload = async () => {
     return res.json();
   };
 
-  // const handleShare = async () => {
-  //   if (!shareText.trim()) {
-  //     toast.error(t.shareTextRequired);
-  //     return;
-  //   }
-  //   if (selectedFollowers.length === 0) {
-  //     toast.error(t.shareFollowerRequired);
-  //     return;
-  //   }
-  //   setSharing(true);
-  //   try {
-  //     await Promise.all(
-  //       selectedFollowers.map((followerId) =>
-  //         sendMessageToUser(followerId, shareText)
-  //       )
-  //     );
-  //     toast.success(t.shareSuccess.replace('{count}', String(selectedFollowers.length)));
-  //     setShareText("");
-  //     setSelectedFollowers([]);
-  //     setShowShareOverlay(false);
-  //   } catch (err) {
-  //     console.error("❌ Share error:", err);
-  //     toast.error(t.shareError);
-  //   } finally {
-  //     setSharing(false);
-  //   }
-  // };
-
-  const handleShare = async () => {
+ const handleShare = async () => {
   if (!myUserId || !token) return openLoginModal();
   if (!shareText.trim()) {
     toast.error(t.shareTextRequired);
@@ -1185,9 +1115,7 @@ const handleDeletePost = async () => {
 
   // --- Normal rendering ---
   return (
-    // <article dir={t.dir} className={`${cardClass + textInnerBorder} relative`}>
-    // <article dir={t.dir} className={`${cardClass} relative`}>
- <article ref={cardRef} dir={t.dir} className={`${cardClass} relative`}>
+  <article ref={cardRef} dir={t.dir} className={`${cardClass} relative`}>
       {/* الهيدر */}
 <header className="p-5 flex items-center justify-between gap-3">
   <div
@@ -1242,39 +1170,7 @@ const handleDeletePost = async () => {
 </header>
 
      
-{/* {images.length > 0 && (
-  <div className="relative ms-6">
-    <div
-      className="flex aspect-square overflow-x-auto snap-x snap-mandatory no-scrollbar rounded-s-[26px]"
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        setSlide(Math.round(Math.abs(el.scrollLeft) / el.clientWidth));
-      }}
-    >
-      {images.map((img: any, i: number) => (
-        <img
-          key={i}
-          src={img.image}
-          alt="post image"
-          loading="lazy"
-          onClick={() => {
-            setActiveIndex(i);
-            setShowOverlay(true);
-          }}
-          className="w-full h-full shrink-0 snap-start object-cover cursor-pointer"
-        />
-      ))}
-    </div>
-
-    {images.length > 1 && (
-      <div className="absolute bottom-3 inset-x-0 flex justify-center gap-1.5 pointer-events-none">
-        {images.map((_: any, i: number) => (
-          <span key={i} className={`w-2 h-2 rounded-full ${i === slide ? "bg-white" : "bg-white/50"}`} />
-        ))}
-      </div>
-    )}
-  </div>
-)} */}
+ 
 
 {images.length === 1 && (
   <div className="ms-6">
@@ -1373,11 +1269,7 @@ const handleDeletePost = async () => {
   </button>
 
   <div className="flex items-center gap-3">
-    {/* {images.length > 0 && (
-      <button onClick={handleDownload} aria-label="download">
-        <FooterIcon name="download" />
-      </button>
-    )} */}
+    
 
 {/* تحميل */}
 <button onClick={handleDownload} aria-label="download" className="px-1">
@@ -1466,20 +1358,14 @@ const handleDeletePost = async () => {
           {sharesCount + extraShares}
         </button>
 
-        {/* تحميل */}
-        {/* {images.length > 0 && (
-          <button onClick={handleDownload} aria-label="download" className="px-1">
-            <FooterIcon name="download" />
-          </button>
-        )} */}
+        
         {/* تحميل */}
 <button onClick={handleDownload} aria-label="download" className="px-1">
   <FooterIcon name="download" />
 </button>
       </div>
 
-      {/* أول 3 صور بس، والضغط يعرض الكل */}
-      <button
+       <button
         onClick={() => {
           if (!myUserId || !token) return openLoginModal();
           setShowLikesOverlay(true);
@@ -1693,8 +1579,7 @@ const handleDeletePost = async () => {
                           <div className="flex-1 text-right">
                             <div className="flex items-center">
                               <div className="flex flex-col">
-                                {/* <span className="font-semibold text-[15px] text-white"> */}
-                                <span className={`font-semibold text-[15px] text-white ${
+                                 <span className={`font-semibold text-[15px] text-white ${
                                   language === 'en' ? 'text-left' : 'text-right'
                                 }`}>
                                   {comment.name || comment.username || "مستخدم"}
@@ -2047,14 +1932,7 @@ const handleDeletePost = async () => {
               <div className="flex items-center justify-center">
                 <button
                   onClick={handleShare}
-                  // className={`w-[300px] mx-auto py-4 rounded-[23px] mt-4 text-white transition ${
-                  //   sharing || !shareText.trim()
-                  //     ? "bg-black/40 cursor-not-allowed"
-                  //     : selectedFollowers.length === 0
-                  //     ? "bg-[#D72229] cursor-not-allowed"
-                  //     : "bg-[#D72229] hover:bg-[#b91c22] cursor-pointer"
-                  // }`}
-                  // disabled={sharing || !shareText.trim() || selectedFollowers.length === 0}
+                  
                   className={`w-[300px] mx-auto py-4 rounded-[23px] mt-4 text-white transition ${
                   sharing || !shareText.trim()
                     ? "bg-black/40 cursor-not-allowed"

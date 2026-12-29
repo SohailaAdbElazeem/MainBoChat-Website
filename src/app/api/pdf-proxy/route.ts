@@ -10,8 +10,7 @@ export async function GET(req: Request) {
     return new Response('Bad url', { status: 400 });
   }
 
-  // نسمح بملفات السيرفر بتاعنا بس
-  if (
+   if (
     target.protocol !== 'https:' ||
     !ALLOWED_HOSTS.includes(target.hostname) ||
     !target.pathname.startsWith('/media/')

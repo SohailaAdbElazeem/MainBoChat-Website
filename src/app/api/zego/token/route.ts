@@ -1,5 +1,4 @@
-// // // src/app/api/zego/token/route.ts
- 
+ // src/app/api/zego/token/route.ts 
 
 import { NextResponse } from "next/server";
 import { generateToken04 } from "@/lib/zego/zegoServerAssistant";
@@ -20,8 +19,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "Zego credentials are missing in env" }, { status: 500 });
     }
 
-    // توليد التوكن (صلاحية لمدة يوم مثلاً 86400 ثانية)
-    const effectiveTimeInSeconds = 86400;
+     const effectiveTimeInSeconds = 86400;
     const token = generateToken04(appId, userId, serverSecret, effectiveTimeInSeconds, "");
 
     return NextResponse.json({

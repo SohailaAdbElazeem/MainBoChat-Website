@@ -148,49 +148,19 @@ const PostsFeed = ({ viewedUserId, lang = "ar" }: PostsFeedProps) => {
           headers.Authorization = `Bearer ${token}`;
         }
 
-      //   if (profileOwnerId) {
-      //     url =
-      //       `https://bo-chat.space/myposts/${profileOwnerId}` +
-      //       `?guestid=${guestId}` +
-      //       `&page=${newPage}` +
-      //       `&limit=${LIMIT}`;
-      //   }else {
-      //   const userId = guestId || "687736386e7486ecbd002950";
-      //   if (newPage === 1) seenRef.current = [];
+ 
+        if (profileOwnerId) {
+          url = `https://bo-chat.space/myposts/${profileOwnerId}?guestid=${guestId}&page=${newPage}&limit=${LIMIT}`;
+        } else {
+          const userId = guestId || "687736386e7486ecbd002950";
+          if (newPage === 1) seenRef.current = [];
 
-      //   const query = new URLSearchParams({
-      //     page: String(newPage),
-      //     limit: String(LIMIT),
-      //   });
-      //   if (seenRef.current.length) {
-      //     query.set("seen", seenRef.current.slice(-100).join(","));
-      //   }
-
-      //   url = `https://bo-chat.space/homepage/posts/GetPosts/${userId}?${query}`;
-      // }
-        //  else if (guestId) {
-        //   url =
-        //     `https://bo-chat.space/home_posts/${guestId}` +
-        //     `?page=${newPage}` +
-        //     `&limit=${LIMIT}`;
-        // } else {
-        //   url =
-        //     `https://bo-chat.space/home_posts/687736386e7486ecbd002950` +
-        //     `?page=${newPage}` +
-        //     `&limit=${LIMIT}`;
-        // }
-if (profileOwnerId) {
-  url = `https://bo-chat.space/myposts/${profileOwnerId}?guestid=${guestId}&page=${newPage}&limit=${LIMIT}`;
-} else {
-  const userId = guestId || "687736386e7486ecbd002950";
-  if (newPage === 1) seenRef.current = [];
-
-  const query = new URLSearchParams({ page: String(newPage), limit: String(LIMIT) });
-  if (seenRef.current.length) {
-    query.set("seen", seenRef.current.slice(-100).join(","));
-  }
-  url = `https://bo-chat.space/homepage/posts/GetPosts/${userId}?${query}`;
-}
+          const query = new URLSearchParams({ page: String(newPage), limit: String(LIMIT) });
+          if (seenRef.current.length) {
+            query.set("seen", seenRef.current.slice(-100).join(","));
+          }
+          url = `https://bo-chat.space/homepage/posts/GetPosts/${userId}?${query}`;
+        }
         const res = await fetch(url, { headers });
 
         if (!res.ok) {
@@ -348,9 +318,7 @@ if (profileOwnerId) {
   const injectTranslationIntoContent = (post: TranslatablePost) => {
     const textToShow = post.content || "";
     
-    // التعديل هنا: إذا كان محتوى المنشور فارغاً أو عبارة عن مسافات فقط (صورة فقط)
-    // نقوم بإرجاع النص كما هو (فارغ) دون إضافة أي زر للترجمة
-    if (!textToShow || (typeof textToShow === "string" && textToShow.trim() === "")) {
+     if (!textToShow || (typeof textToShow === "string" && textToShow.trim() === "")) {
       return textToShow as unknown as string;
     }
     
@@ -392,8 +360,7 @@ if (profileOwnerId) {
             };
             return (
               <div key={post._id} className="relative">
-                {/* <PostCard post={modifiedPost} /> */}
-                <PostCard post={post} />
+                 <PostCard post={post} />
               </div>
             );
           })}
@@ -408,8 +375,7 @@ if (profileOwnerId) {
             };
             return (
               <div key={post._id} className="relative">
-                {/* <PostCard post={modifiedPost} /> */}
-                <PostCard post={post} />
+                 <PostCard post={post} />
               </div>
             );
           })}
