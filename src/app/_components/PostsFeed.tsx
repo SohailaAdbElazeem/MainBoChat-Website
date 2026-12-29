@@ -35,6 +35,7 @@ const PostsFeed = ({ viewedUserId, lang = "ar" }: PostsFeedProps) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const fetchingRef = useRef(false);
+  const seenRef = useRef<string[]>([]);
 
   const LIMIT = 10;
 
@@ -147,24 +148,49 @@ const PostsFeed = ({ viewedUserId, lang = "ar" }: PostsFeedProps) => {
           headers.Authorization = `Bearer ${token}`;
         }
 
-        if (profileOwnerId) {
-          url =
-            `https://bo-chat.space/myposts/${profileOwnerId}` +
-            `?guestid=${guestId}` +
-            `&page=${newPage}` +
-            `&limit=${LIMIT}`;
-        } else if (guestId) {
-          url =
-            `https://bo-chat.space/home_posts/${guestId}` +
-            `?page=${newPage}` +
-            `&limit=${LIMIT}`;
-        } else {
-          url =
-            `https://bo-chat.space/home_posts/687736386e7486ecbd002950` +
-            `?page=${newPage}` +
-            `&limit=${LIMIT}`;
-        }
+      //   if (profileOwnerId) {
+      //     url =
+      //       `https://bo-chat.space/myposts/${profileOwnerId}` +
+      //       `?guestid=${guestId}` +
+      //       `&page=${newPage}` +
+      //       `&limit=${LIMIT}`;
+      //   }else {
+      //   const userId = guestId || "687736386e7486ecbd002950";
+      //   if (newPage === 1) seenRef.current = [];
 
+      //   const query = new URLSearchParams({
+      //     page: String(newPage),
+      //     limit: String(LIMIT),
+      //   });
+      //   if (seenRef.current.length) {
+      //     query.set("seen", seenRef.current.slice(-100).join(","));
+      //   }
+
+      //   url = `https://bo-chat.space/homepage/posts/GetPosts/${userId}?${query}`;
+      // }
+        //  else if (guestId) {
+        //   url =
+        //     `https://bo-chat.space/home_posts/${guestId}` +
+        //     `?page=${newPage}` +
+        //     `&limit=${LIMIT}`;
+        // } else {
+        //   url =
+        //     `https://bo-chat.space/home_posts/687736386e7486ecbd002950` +
+        //     `?page=${newPage}` +
+        //     `&limit=${LIMIT}`;
+        // }
+if (profileOwnerId) {
+  url = `https://bo-chat.space/myposts/${profileOwnerId}?guestid=${guestId}&page=${newPage}&limit=${LIMIT}`;
+} else {
+  const userId = guestId || "687736386e7486ecbd002950";
+  if (newPage === 1) seenRef.current = [];
+
+  const query = new URLSearchParams({ page: String(newPage), limit: String(LIMIT) });
+  if (seenRef.current.length) {
+    query.set("seen", seenRef.current.slice(-100).join(","));
+  }
+  url = `https://bo-chat.space/homepage/posts/GetPosts/${userId}?${query}`;
+}
         const res = await fetch(url, { headers });
 
         if (!res.ok) {
@@ -172,15 +198,14 @@ const PostsFeed = ({ viewedUserId, lang = "ar" }: PostsFeedProps) => {
         }
 
         const data = await res.json();
-        let newPosts: Post[] = [];
+        console.log("FEED:", url, data);
+    
 
-        if (Array.isArray(data)) {
-          newPosts = data;
-        } else if (Array.isArray(data.posts)) {
-          newPosts = data.posts;
-        } else if (Array.isArray(data.data)) {
-          newPosts = data.data;
-        }
+        const list = Array.isArray(data) ? data : data.response || data.posts || data.data || [];
+        const newPosts: Post[] = list.map((p: any) => ({
+          ...p,
+          likes: Array.isArray(p.likes) ? p.likes : [],
+        }));
 
         const formattedPosts: TranslatablePost[] = newPosts.map((p) => ({
           ...p,
@@ -200,6 +225,7 @@ const PostsFeed = ({ viewedUserId, lang = "ar" }: PostsFeedProps) => {
 
         setHasMore(newPosts.length > 0);
         setPage(newPage);
+        seenRef.current.push(...newPosts.map((p) => String(p._id)));
       } catch (err: any) {
         console.error(err);
         setError(err.message || "تعذر تحميل المنشورات");
