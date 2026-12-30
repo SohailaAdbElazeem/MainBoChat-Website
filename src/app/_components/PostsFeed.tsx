@@ -157,7 +157,8 @@ const PostsFeed = ({ viewedUserId, lang = "ar" }: PostsFeedProps) => {
 
           const query = new URLSearchParams({ page: String(newPage), limit: String(LIMIT) });
           if (seenRef.current.length) {
-            query.set("seen", seenRef.current.slice(-100).join(","));
+            // query.set("seen", seenRef.current.slice(-100).join(","));
+            query.set("seen", seenRef.current.slice(-60).join(","));
           }
           url = `https://bo-chat.space/homepage/posts/GetPosts/${userId}?${query}`;
         }
@@ -193,9 +194,13 @@ const PostsFeed = ({ viewedUserId, lang = "ar" }: PostsFeedProps) => {
           });
         }
 
-        setHasMore(newPosts.length > 0);
+        // setHasMore(newPosts.length > 0);
+        setHasMore(newPosts.length === LIMIT);
         setPage(newPage);
-        seenRef.current.push(...newPosts.map((p) => String(p._id)));
+        // seenRef.current.push(...newPosts.map((p) => String(p._id)));
+        seenRef.current = Array.from(
+          new Set([...seenRef.current, ...newPosts.map((p) => String(p._id))])
+        ).slice(-60);
       } catch (err: any) {
         console.error(err);
         setError(err.message || "تعذر تحميل المنشورات");
@@ -275,9 +280,20 @@ const PostsFeed = ({ viewedUserId, lang = "ar" }: PostsFeedProps) => {
     );
   }
 
-  if (error) {
-    return <div className="p-4 text-red-600 text-center">{error}</div>;
-  }
+  // if (error) {
+  //   return <div className="p-4 text-red-600 text-center">{error}</div>;
+  // }
+  {error && (
+  <div className="py-4 flex flex-col items-center gap-2">
+    <p className="text-red-600 text-sm text-center">{error}</p>
+    <button
+      onClick={() => loadPosts(page + 1)}
+      className="px-4 py-2 rounded-[14px] bg-[#D72229] text-white text-sm"
+    >
+      {language === "en" ? "Retry" : "إعادة المحاولة"}
+    </button>
+  </div>
+)}
 
   if (posts.length === 0) {
     return (

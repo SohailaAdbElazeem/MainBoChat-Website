@@ -12,6 +12,7 @@ import Loader from "@/components/Loader";
 import { useLoginModal } from "@/contexts/LoginModalContext";
 import { useTranslation } from "@/contexts/TranslationContext";
 import { toPng } from "html-to-image";
+import InlineComments from "./InlineComments";
 
 // ============================================================
 // 1. كائن الترجمات (كامل)
@@ -666,15 +667,27 @@ useEffect(() => {
     }
     try {
       setLoadingComments(true);
-      const res = await fetch(
-        `https://bo-chat.space/getcomments/${myUserId}?postid=${post._id}`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-      if (!res.ok) throw new Error("Failed to load comments");
-      const data = await res.json();
-      setComments(Array.isArray(data) ? data : []);
+      // const res = await fetch(
+      //   `https://bo-chat.space/getcomments/${myUserId}?postid=${post._id}`,
+      //   {
+      //     headers: { Authorization: `Bearer ${token}` },
+      //   }
+      // );
+      // if (!res.ok) throw new Error("Failed to load comments");
+      // const data = await res.json();
+      // console.log("COMMENT:", JSON.stringify(data?.[0], null, 2));
+      // setComments(Array.isArray(data) ? data : []);
+      
+        const res = await fetch(
+          `https://bo-chat.space/homepage/actions/GetComments/${post._id}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (!res.ok) throw new Error(`Failed to load comments: ${res.status}`);
+
+        const data = await res.json();
+        if (!data.success) throw new Error(data.response);
+
+        setComments(data.response);
     } catch (err) {
       console.error("COMMENTS ERROR:", err);
       setComments([]);
@@ -741,19 +754,30 @@ useEffect(() => {
       openLoginModal();
       return;
     }
-    setComments((prev) =>
-      prev.map((comment) => {
-        if (comment._id !== commentId) return comment;
-        const alreadyLiked =
-          Array.isArray(comment.reacts) && comment.reacts.includes(myUserId);
-        return {
-          ...comment,
-          reacts: alreadyLiked
-            ? comment.reacts.filter((id: string) => id !== myUserId)
-            : [...(comment.reacts || []), myUserId],
-        };
-      })
-    );
+    // setComments((prev) =>
+    //   prev.map((comment) => {
+    //     if (comment._id !== commentId) return comment;
+    //     const alreadyLiked =
+    //       Array.isArray(comment.reacts) && comment.reacts.includes(myUserId);
+    //     return {
+    //       ...comment,
+    //       reacts: alreadyLiked
+    //         ? comment.reacts.filter((id: string) => id !== myUserId)
+    //         : [...(comment.reacts || []), myUserId],
+    //     };
+    //   })
+    // );
+
+    const toggle = (c: any): any => ({
+  ...c,
+  ...(c._id === commentId && {
+    isReacted: !c.isReacted,
+    reactsCount: (c.reactsCount || 0) + (c.isReacted ? -1 : 1),
+  }),
+  replies: c.replies?.map(toggle),
+});
+
+setComments((prev) => prev.map(toggle));
     try {
       const res = await fetch("https://bo-chat.space/comment/react", {
         method: "POST",
@@ -1276,11 +1300,17 @@ const handleDeletePost = async () => {
   <FooterIcon name="download" />
 </button>
    <button
+  // onClick={() => {
+  //   if (!myUserId || !token) return openLoginModal();
+  //   fetchComments();
+  //   setShowCommentOverlay(true);
+  // }}
   onClick={() => {
-    if (!myUserId || !token) return openLoginModal();
-    fetchComments();
-    setShowCommentOverlay(true);
-  }}
+  if (!myUserId || !token) return openLoginModal();
+  if (!showCommentOverlay) fetchComments();
+  setShowCommentOverlay(!showCommentOverlay);
+}}
+ 
   className={`flex items-center gap-1 text-[8px] font-semibold leading-none align-middle tracking-normal ${
     commentCount > 0 ? "text-[#D72229]" : "text-black"
   }`}
@@ -1334,10 +1364,15 @@ const handleDeletePost = async () => {
 
         {/* تعليقات */}
         <button
+          // onClick={() => {
+          //   if (!myUserId || !token) return openLoginModal();
+          //   fetchComments();
+          //   setShowCommentOverlay(true);
+          // }}
           onClick={() => {
             if (!myUserId || !token) return openLoginModal();
-            fetchComments();
-            setShowCommentOverlay(true);
+            if (!showCommentOverlay) fetchComments();
+            setShowCommentOverlay(!showCommentOverlay);
           }}
           className="flex items-center gap-1 px-1 text-[#D72229]"
         >
@@ -1386,6 +1421,34 @@ const handleDeletePost = async () => {
   )}
 </footer>
 
+
+{showCommentOverlay && (
+  <InlineComments
+    comments={comments}
+    loading={loadingComments}
+    isQuestion={isQuestion}
+    language={language}
+    myUserId={myUserId}
+    isPostOwner={isPostOwner}
+    markingId={markingCommentId}
+    commentText={commentText}
+    setCommentText={setCommentText}
+    onSubmitComment={submitComment}
+    replyToId={replyToCommentId}
+    setReplyToId={setReplyToCommentId}
+    replyText={replyText}
+    setReplyText={setReplyText}
+    onSubmitReply={submitReply}
+    onLike={handleCommentLike}
+    onMark={handleMarkComment}
+    onDelete={handleDeleteComment}
+    onReport={handleReportComment}
+    onBlock={handleBlockUser}
+    timeAgo={timeAgo}
+    t={t}
+    postUserHandle={userHandle}
+  />
+)}
       {/* القائمة المنسدلة (dots) */}
     
 
@@ -1505,7 +1568,7 @@ const handleDeletePost = async () => {
       )}
 
       {/* أوفرلاي التعليقات */}
-      {showCommentOverlay && (
+      {/* {showCommentOverlay && (
         <div className="fixed inset-0 z-[9999] bg-[#0000001A] backdrop-blur-[20px] flex items-center justify-center">
           <div className="relative w-[90%] max-w-[600px] rounded-[25px] max-h-[80vh] bg-gradient-to-l from-[#fff] to-[#8D8D8D] flex flex-col z-[99999]">
             <div
@@ -1859,7 +1922,7 @@ const handleDeletePost = async () => {
             </div>
           </div>
         </div>
-      )}
+      )} */}
 
       {/* أوفرلاي المشاركة */}
       {showShareOverlay && (
